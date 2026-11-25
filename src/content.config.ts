@@ -5,6 +5,7 @@ const posts = defineCollection({
   loader: glob({ pattern: '*.{md,mdx}', base: './src/content/posts' }),
   schema: z.object({
     title: z.string(),
+    seoTitle: z.string().optional(),
     description: z.string().optional(),
     postDate: z.coerce.date(),
     category: z.enum([

@@ -8,6 +8,7 @@ import { site } from '../lib/site';
 
 interface Props {
   title?: string;
+  seoTitle?: string;
   description?: string;
   width?: 'prose' | 'wide' | 'full';
   canonicalUrl?: string | URL;
@@ -21,6 +22,7 @@ interface Props {
 
 const {
   title = site.title,
+  seoTitle,
   description = site.description,
   width = 'prose',
   canonicalUrl,
@@ -32,7 +34,7 @@ const {
   noindex = false,
 } = Astro.props;
 
-const pageTitle = title === site.title ? title : `${title} | ${site.title}`;
+const pageTitle = seoTitle ?? (title === site.title ? title : `${title} | ${site.title}`);
 const shellClass = `site-shell ${width === 'prose' ? '' : width}`.trim();
 const canonical = canonicalUrl ? new URL(canonicalUrl, site.url).href : new URL(Astro.url.pathname, site.url).href;
 const imageUrl = image ? new URL(image, site.url).href : undefined;
