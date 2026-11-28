@@ -3,6 +3,7 @@ title: "Good educational games might actually be possible"
 description: "What makes an educational game effective, and why building good ones might now be possible."
 postDate: "2026-11-28"
 category: "other"
+image: "/images/maths-games-social.jpg"
 ---
 
 import { Image } from 'astro:assets';
@@ -18,6 +19,8 @@ I challenge you to find a good mental arithmetic or phonics game. Not merely ser
 
 The lack of good options shows it’s surprisingly difficult. However, the experience of building games for my son has convinced me that good educational games are possible.
 
+<p><a className="games-shortcut" href="#games"><span aria-hidden="true">↓</span> Jump to the games</a></p>
+
 ## What are the characteristics of the best educational games?
 
 A few things come together in the best educational games:
@@ -32,9 +35,9 @@ A few things come together in the best educational games:
 
 This is perhaps clearer by considering counterexamples:
 
-In Reading Eggs, something amusing often happens when you get an answer wrong.  My kids literally ask me whether they’re allowed to get one wrong.  Add in load times, time wasted collecting coins and mini video rewards and you waste a lot of time.[^1]
+In Reading Eggs, something amusing often happens when you get an answer wrong.  My kids literally ask me whether they’re allowed to get one wrong.  Add in load times, time wasted collecting coins and mini video rewards, and you waste a lot of time.[^1]
 
-In my vocabulary building game, once the definitions have been seen a few times, the player develops a mental ‘keyword in definition’ → ‘correct answer’’ shortcut that means they can get the answer right without knowing the full definition e.g. ‘ingredients’ →  ‘concoction’, or ‘music’ → ‘serenade’.[^2]
+In my vocabulary building game, once the definitions have been seen a few times, the player develops a mental ‘keyword in definition’ → ‘correct answer’ shortcut that means they can get the answer right without knowing the full definition, e.g. ‘ingredients’ →  ‘concoction’, or ‘music’ → ‘serenade’.[^2]
 
 In Times Tables Rockstars, the fun part of dressing up your rockstar is separate from doing the maths, and is time taken away from learning.  It’s a barely disguised worksheet with a separate reward mechanism.
 
@@ -54,14 +57,14 @@ This has been a revelation in my household: rather than having a fight over home
 
 I’ve built several small games for my son. They’re by no means perfect, but I think they get close enough to demonstrate that good games are possible.  All are free, with no ads or signup:
 
-<ul className="maths-game-tiles" role="list">
+<ul id="games" className="maths-game-tiles" role="list">
   <li>
     <h3><a href="https://rupertlinacre.com/keep_it_going/"><Image src={keepItGoing} width={640} alt="" />Keep It Going</a></h3>
     <p>A rollercoaster train rides through increasingly exciting and complex track sections in different ‘worlds’. You must answer times tables questions to keep it going. You lose when it stops.</p>
   </li>
   <li>
     <h3><a href="https://rupertlinacre.com/facteroids/"><Image src={facteroids} width={640} class="factoroids-screenshot" alt="" />Factoroids</a></h3>
-    <p>Protect your planet by factorising the numbers in incoming asteroids. Factoring larger numbers, and factoring faster results in more impressive explosions and chain reactions. Multiplayer cooperative available for more chaos.</p>
+    <p>Protect your planet by factorising the numbers in incoming asteroids. Factoring larger numbers and factoring faster result in more impressive explosions and chain reactions. Cooperative multiplayer is available for more chaos.</p>
   </li>
   <li>
     <h3><a href="https://www.robinlinacre.com/bee_letters/"><Image src={beeLetters} width={640} class="bee-letters-screenshot" alt="" />Bee Letters</a></h3>
@@ -77,7 +80,7 @@ I’ve built several small games for my son. They’re by no means perfect, but 
   </li>
 </ul>
 
-From playtesting the game with my kids, they have staying power: my son has played these these games for many months, often voluntarily doing over 100 mental arithmetic questions a day.
+From playtesting these games with my kids, I’ve found they have staying power: my son has played them for many months, often voluntarily doing over 100 mental arithmetic questions a day.
 
 ## Now is the time to make things better
 
@@ -85,7 +88,7 @@ The goal of many ed-tech companies is to maximise revenue, not end-user (child) 
 
 But even without commercial incentives, it’s very hard to optimise for the right things.  The BBC is not trying to make money out of  [Karate Kats](https://www.bbc.co.uk/games/embed/karate-cats-2) and [Dance Mat Typing](https://www.bbc.co.uk/bitesize/articles/z3c6tfr), so why are they so bad? I suspect there’s just too much distance between the players and the developers - and it’s hard to assemble a team who are enthusiastic about educational games and empowered to make them good.
 
-Contrast that to [DragonBox Algebra](https://www.youtube.com/watch?v=uua7Xx5iCWw) - a passion project by a maths teacher. It’s the most inventive and probably the best maths game I’ve ever played. But how many maths teachers have the time and energy to spin up a development company?
+Contrast that to [DragonBox Algebra](https://www.youtube.com/watch?v=uua7Xx5iCWw) - a passion project by a maths teacher. It’s the most inventive and probably the best maths game I’ve ever played. But how many maths teachers have the time and energy to spin up a development company?[^5]
 
 This is where I think the big opportunity lies.  AI assisted coding means that anyone can now bring their ideas to life in a few days.  And this means that anyone with a passion can optimise for the right things, put their ideas in front of kids, and iterate quickly.
 
@@ -97,11 +100,23 @@ I’d love to hear from you if you’re passionate about educational games, have
 
 [^2]: Thanks to [Adam Boxer](https://achemicalorthodoxy.co.uk/2018/08/13/disengaged-boys-just-make-it-a-competition-right/)  for tipping me off to [this blog post](https://achemicalorthodoxy.co.uk/2018/08/13/disengaged-boys-just-make-it-a-competition-right/) that makes this point.
 
-[^3]: [Typing of the Dead](https://store.steampowered.com/app/246580/The_Typing_of_The_Dead_Overkill/) is a nice example of this
+[^3]: [Typing of the Dead](https://store.steampowered.com/app/246580/The_Typing_of_The_Dead_Overkill/) is a nice example of this.
 
-[^4]: This American Life has an [amusing story](https://www.thisamericanlife.org/897/intergenerational-space-travel/prologue) of children figuring out they could use comments on NPR podcasts on Spotify to chat
+[^4]: This American Life has an [amusing story](https://www.thisamericanlife.org/897/intergenerational-space-travel/prologue) of children figuring out they could use comments on NPR podcasts on Spotify to chat.
+
+[^5]: Sadly Kahoot bought this excellent game and it now requires a paid subscription, so I can no longer recommend it.
 
 <style>{`
+  .games-shortcut {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.45em;
+    padding: 0.35em 0.7em;
+    border: 1px solid var(--line);
+    border-radius: 0.4rem;
+    font-weight: 600;
+  }
+
   .prose .maths-game-tiles {
     display: grid;
     grid-template-columns: minmax(0, 1fr);
@@ -109,6 +124,7 @@ I’d love to hear from you if you’re passionate about educational games, have
     margin: 0 0 1.5rem;
     padding: 0;
     list-style: none;
+    scroll-margin-top: 1rem;
   }
 
   @media (min-width: 640px) {
