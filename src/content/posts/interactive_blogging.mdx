@@ -13,7 +13,7 @@ import NotebookCell from '../../components/notebook-kit/NotebookCell.jsx';
 <NotebookCell cellId={2} />
 </NotebookCellProvider>
 
-This website contains a variety of interactive content like my [energy usage calculator](https://robinl.github.io/robinlinacre/energy-usage) which I can create easily and host for free.  In this post I explain how the it all works.
+This website contains a variety of interactive content like my [energy usage calculator](/energy_usage/) which I can create easily and host for free.  In this post I explain how the it all works.
 
 ## Observable notebooks
 
@@ -21,7 +21,7 @@ I use [Observable Notebooks](https://observablehq.com) as the authoring environm
 
 This allows readers to not only view the code behind each page ([including this one!](https://observablehq.com/@robinl/interactive-blogging-with-observable-notebooks-and-gatsb)), but also to live-edit it and fork it.  On the [Observable Notebooks](https://observablehq.com) homepage, you can see that the ability to reuse, re-mix and iterate leads to an amazing amount of creativity.
 
-I then use [gatsby.js](gatsbyjs.org) to build my notebooks into a website.
+I then use [gatsby.js](https://www.gatsbyjs.com/) to build my notebooks into a website.
 
 The idea is that you end up with the best of all worlds:  A fun, simple authoring environment with unlimited power for interactivity, which can be hosted for free on a static web host like Github pages.
 
@@ -97,6 +97,6 @@ You can find an example of all the code you need to add a page [here](https://gi
 
 ## mdx
 
-Another good option within the gatsby ecosystem for authoring interactive pages is mdx. This is an excellent choice if you want to, for instance, write a blog post in markdown [like this](https://robinl.github.io/robinlinacre/my_mdx_page) but add a vega lite chart.
+Another good option within the gatsby ecosystem for authoring interactive pages is mdx. This is an excellent choice if you want to, for instance, write a blog post in markdown but add a vega lite chart.
 
 You can find an example of a component that renders mdx [here](https://github.com/RobinL/robinlinacre/blob/c375c64428bad3021c90594e5d976dc31080de83/src/pages/my_mdx_page.jsx#L1), an `mdx` page that includes a vega lite chart [here](https://github.com/RobinL/robinlinacre/blob/c375c64428bad3021c90594e5d976dc31080de83/src/mdx/first_post.mdx) and a pull request that adds code syntax highlighting for these pages [here](https://github.com/RobinL/robinlinacre/pull/18/files).
