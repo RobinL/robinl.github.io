@@ -6,6 +6,7 @@ import beeLettersImage from '../assets/projects/bee_letters.jpeg';
 import breakoutMathsImage from '../assets/projects/breakout_maths.png';
 import buslensImage from '../assets/projects/buslens.png';
 import collageCardMakerImage from '../assets/projects/collage_card_maker.png';
+import facteroidsImage from '../assets/projects/factoroids-prime-burst.png';
 import keepItGoingImage from '../assets/projects/keep-it-going.png';
 import letterConstellationsImage from '../assets/projects/letter_constellations.png';
 import letterpathsImage from '../assets/projects/letterpaths.png';
@@ -20,6 +21,7 @@ import beeLettersDescription from '../content/projects/bee-letters.md';
 import breakoutMathsDescription from '../content/projects/breakout-maths.md';
 import buslensDescription from '../content/projects/buslens.md';
 import collageCardMakerDescription from '../content/projects/collage-card-maker.md';
+import facteroidsDescription from '../content/projects/factoroids.md';
 import keepItGoingDescription from '../content/projects/keep-it-going.md';
 import letterConstellationsDescription from '../content/projects/letter-constellations.md';
 import letterpathsDescription from '../content/projects/letterpaths.md';
@@ -64,11 +66,11 @@ export const projects: Project[] = [
     image: ukAddressMatcherImage,
   },
   {
-    name: 'Collage Card Maker',
-    description: collageCardMakerDescription,
-    liveUrl: 'https://www.robinlinacre.com/collage_card_maker/',
-    githubUrl: 'https://github.com/RobinL/collage_card_maker',
-    image: collageCardMakerImage,
+    name: 'Factoroids',
+    description: facteroidsDescription,
+    liveUrl: 'https://rupertlinacre.com/facteroids/',
+    githubUrl: 'https://github.com/RupertLinacre/facteroids',
+    image: facteroidsImage,
   },
   {
     name: 'Bee Letters',
@@ -145,6 +147,13 @@ export const projects: Project[] = [
     liveUrl: 'https://www.npmjs.com/package/maths-game-problem-generator',
     githubUrl: 'https://github.com/RobinL/maths-game-problem-generator',
     image: mathsGameProblemGeneratorImage,
+  },
+  {
+    name: 'Collage Card Maker',
+    description: collageCardMakerDescription,
+    liveUrl: 'https://www.robinlinacre.com/collage_card_maker/',
+    githubUrl: 'https://github.com/RobinL/collage_card_maker',
+    image: collageCardMakerImage,
   },
 ];
 
