@@ -9,6 +9,7 @@ import collageCardMakerImage from '../assets/projects/collage_card_maker.png';
 import facteroidsImage from '../assets/projects/factoroids-prime-burst.png';
 import keepItGoingImage from '../assets/projects/keep-it-going.png';
 import letterConstellationsImage from '../assets/projects/letter_constellations.png';
+import letterStacksImage from '../assets/projects/letter_stacks.png';
 import letterpathsImage from '../assets/projects/letterpaths.png';
 import mathsGameProblemGeneratorImage from '../assets/projects/maths-game-problem-generator.png';
 import mathsVsMonstersImage from '../assets/projects/maths_vs_monsters.jpeg';
@@ -24,6 +25,7 @@ import collageCardMakerDescription from '../content/projects/collage-card-maker.
 import facteroidsDescription from '../content/projects/factoroids.md';
 import keepItGoingDescription from '../content/projects/keep-it-going.md';
 import letterConstellationsDescription from '../content/projects/letter-constellations.md';
+import letterStacksDescription from '../content/projects/letter-stacks.md';
 import letterpathsDescription from '../content/projects/letterpaths.md';
 import mathsGameProblemGeneratorDescription from '../content/projects/maths-game-problem-generator.md';
 import mathsVsMonstersDescription from '../content/projects/maths-vs-monsters.md';
@@ -71,6 +73,13 @@ export const projects: Project[] = [
     liveUrl: 'https://rupertlinacre.com/facteroids/',
     githubUrl: 'https://github.com/RupertLinacre/facteroids',
     image: facteroidsImage,
+  },
+  {
+    name: 'Letter Stacks',
+    description: letterStacksDescription,
+    liveUrl: 'https://www.robinlinacre.com/letter_stacks/',
+    githubUrl: 'https://github.com/RobinL/letter_stacks',
+    image: letterStacksImage,
   },
   {
     name: 'Bee Letters',
