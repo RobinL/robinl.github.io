@@ -92,7 +92,7 @@ const sections = [
           {latestProjects.map((project) => (
             <div class="post-list-row">
               <div class="post-list-date">{formatDateIso(project.date)}</div>
-              <div><a href={project.liveUrl ?? project.githubUrl}>{project.name}</a></div>
+              <div><a href={project.detailUrl ?? project.liveUrl ?? project.githubUrl}>{project.name}</a></div>
             </div>
           ))}
         </section>

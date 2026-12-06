@@ -38,6 +38,7 @@ type ProjectDescription = typeof beeLettersDescription;
 interface ProjectBase {
   name: string;
   date?: string;
+  detailUrl?: string;
   description: ProjectDescription;
   image: ImageMetadata;
 }
@@ -54,6 +55,16 @@ type Project = ProjectBase &
       }
   );
 
+export const facteroidsProject = {
+  name: 'Factoroids',
+  date: '2026-12-05',
+  detailUrl: '/projects/facteroids/',
+  description: facteroidsDescription,
+  liveUrl: 'https://rupertlinacre.com/facteroids/',
+  githubUrl: 'https://github.com/RupertLinacre/facteroids',
+  image: facteroidsImage,
+} satisfies Project;
+
 export const projects: Project[] = [
   {
     name: 'Splink',
@@ -67,15 +78,10 @@ export const projects: Project[] = [
     githubUrl: 'https://github.com/RobinL/uk_address_matcher',
     image: ukAddressMatcherImage,
   },
-  {
-    name: 'Factoroids',
-    description: facteroidsDescription,
-    liveUrl: 'https://rupertlinacre.com/facteroids/',
-    githubUrl: 'https://github.com/RupertLinacre/facteroids',
-    image: facteroidsImage,
-  },
+  facteroidsProject,
   {
     name: 'Letter Stacks',
+    date: '2026-12-06',
     description: letterStacksDescription,
     liveUrl: 'https://www.robinlinacre.com/letter_stacks/',
     githubUrl: 'https://github.com/RobinL/letter_stacks',

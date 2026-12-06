@@ -40,6 +40,7 @@ export default defineConfig({
         'https://www.robinlinacre.com/agile-price-forecast/',
         'https://www.robinlinacre.com/bee_letters/',
         'https://www.robinlinacre.com/letter_constellations/',
+        'https://www.robinlinacre.com/letter_stacks/',
       ],
     }),
   ],

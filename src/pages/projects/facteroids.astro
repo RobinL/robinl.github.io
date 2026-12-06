@@ -1,0 +1,16 @@
+---
+import { Image } from 'astro:assets';
+import BaseLayout from '../../layouts/BaseLayout.astro';
+import { facteroidsProject } from '../../lib/projects';
+
+const { name, description: Description, liveUrl, githubUrl, image } = facteroidsProject;
+---
+
+<BaseLayout title={name} description="An arcade maths game about factorising incoming asteroids.">
+  <article class="prose">
+    <h1>{name}</h1>
+    <Description />
+    <p><a href={liveUrl}>Play Factoroids</a> · <a href={githubUrl}>View on GitHub</a></p>
+    <Image src={image} alt="Factoroids gameplay" width={720} />
+  </article>
+</BaseLayout>
