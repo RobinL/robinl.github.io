@@ -5,30 +5,38 @@ category: "unlisted"
 pageWidth: "prose"
 ---
 
-# What size of EC2 machine should I use for DuckDB
+# What size of EC2 machine should I use for large DuckDB datasets?
 
 ## Summary
 
-I ran TPC-H and other benchmarks on AWS EC2 machines from 32vCPU to 384vCPU to understand how to optimise the speed and cost of running DuckDB.
+For crunching a billion or more rows of data, a good default machine configuration for DuckDB is 64 vCPUs and 256 GiB of RAM (e.g. an `m8id.16xlarge`).  Often, additional cores will often save you little time, and can be actively harmful.  Having enough memory to avoid spill to disk is always valuable.
 
-I tested the sensitivity of results across various dimensions:
-- DuckDB version (1.5.6, 2.0.1 and the latest preview)
-- Data scale, from TPC scale factor 1 (6 million rows) to 10,000  (60bn rows)
+These are the headline result from running thousands of benchmarks on EC2 machines of different sizes with different versions of DuckDB (up to v2.0.1) and datasets varying from a few million rows to 60 billion rows.
 
-Overall this amounted to {todo: roughly how many benchmarks did i run}.
+Other key findings were as follows:
 
-Reducing these down to a single recommendation: a good default choice for most workflows i {todo: 64vCPU with lots of memory}
+- Parallelising calculations comes at a cost: total CPU time and peak memory will be higher the more vCPUs (threads) you use.
+- Beyond 64vCPUs, many queries will not run much faster (wall time) when allocated more vCPUs. The majority of queries will actually take longer to run when allocated more than 192 vCPUs.  This is even the case when the input data is very large.
+- Some queries are better suited to high vCPU counts than others. Independent CPU-intensive calculations and joins to large lookup tables scaled relatively well, while simple aggregations and joins to small lookup tables often performed best with fewer threads.
+- Across all types of queries, I rarely saw much benefit from increasing the number of threads from 192 to 384.
+- On a large machine, you can sometimes get dramatically better performance by running multiple queries in parallel and assembling results, rather than running a single large query.
+- RAM is in many ways more inportant than CPU count. Spilling to disk can cause dramatic slowdowns, and higher thread counts can itself cause higher memory requirements.
 
-The key findings were as follows:
-
-- DuckDB scales poorly beyond about {todo: fill in} vCPUs.  Counterintuitively, some queries will take longer to run (wall time) on a more powerful machine.  This is even the case when the input data is very large.
-- Some queries scale better than others.  {Queries that use {todo: e.g. hash joins?} todo: fill in what queries scale better and what wordse}
--
-
+AWS themselves appear to recognise the limitations of DuckDB on very large machines. In Athena (their ‘DuckDB queries as a service’ offering), they scale by adding workers with just 16 vCPUs and 64 GB of RAM each.
 
 
-I note that DUckDB Athena/duckdb scales runs at, so AWS has presumably come to similar conclusions
+## Discussion
+
+### Why have I chosen 64 vCPUs and 256 GiB as the default?
 
 
 
 
+## Annex — Why can fewer threads be faster?
+
+- **384 vCPUs meant 192 physical cores.** [Hyperthreading](https://docs.aws.amazon.com/AWSEC2/latest/UserGuide/instance-optimize-cpu.html) lets two threads share a core. One can make progress while the other waits for data, but they can also compete for the same resources.
+- **Why doesn't DuckDB use fewer threads automatically?** It already [limits parallelism at each stage](https://github.com/duckdb/duckdb/blob/v2.0.0/src/parallel/pipeline.cpp#L127-L166). Estimating how many threads can share the work is easier than predicting how many will finish it fastest.
+- **More threads can create more work.** In a [parallel group by](https://duckdb.org/2024/03/29/external-aggregation), many threads can each calculate a subtotal for the same customer. DuckDB then has to store and combine those subtotals.
+- **Try the physical core count as a starting point on large machines.** On the 384-vCPU machine, 192 threads beat 384 in 306 of 374 TPC-H comparisons. Setting `threads = 192` leaves hyperthreading enabled.
+- **Data size matters.** On DuckDB 2.0.1, the fastest setting for all 22 queries combined rose from 32 threads at SF 1 to 128 at SF 1,000 and 384 at SF 10,000.
+- **Look for work you can split cleanly.** By keeping each customer's purchases together, six processes could find the global top ten from just 60 candidates. With the files already partitioned, this took 0.42 seconds versus 1.64 for the fastest ordinary query.
