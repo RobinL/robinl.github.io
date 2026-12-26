@@ -7,6 +7,7 @@ pageWidth: "prose"
 
 import QueryScaling from './duckdb_2_ec2_scaling/QueryScaling.jsx';
 import RepresentativeExample from './duckdb_2_ec2_scaling/RepresentativeExample.jsx';
+import DataVolumeExample from './duckdb_2_ec2_scaling/DataVolumeExample.jsx';
 
 # What size EC2 machine should I use for DuckDB?
 
@@ -43,11 +44,26 @@ To describe the results in more detail I'll concentrate on the following key met
 
 ## Discussion
 
+
+### How much does data volume matter?
+
+
+Scaling efficiency is generally substantially higher on bigger datasets.
+
+On small datasets, increasing threads beyond 32 often increases wall time.
+
+The results are sensitive to the type of query.  A group by against 1m distinct prodcts scales well especially on large datasets.  Conversely a simple `sum()` never scales beyond 64 threads irrespective of data volume.
+
+You can explore this further in the following interactive table:
+
+<DataVolumeExample client:visible />
+
+
 ### How much does the query type matter
 
 ### How much does spilling to disk matter
 
-### How much does data volume matter
+
 
 ### How much does CPU type matter
 
