@@ -43,7 +43,7 @@ To describe the results in more detail I'll concentrate on the following key met
 - **Total CPU time**: sum of active CPU time (e.g. 4 threads working for 10 seconds = 40 CPU seconds).
 - **Scaling efficiency**: speed-up divided by the increase in threads. 100% implies linear scaling. Lower percentages reflect diminishing returns.
 
-## Discussion
+## Detailed results
 
 
 ### How much does data volume matter?
@@ -62,13 +62,10 @@ You can explore this further in the following interactive table:
 
 ### How much does the query type matter?
 
-Even on 16 billion rows, different queries sit on completely different scaling curves. The deciding factor is how much independent work each thread can do before it has to read shared memory or merge state with other threads:
+There are dramatic differences in scaling behaviour depending on the type of query, even on very large datasets.  This is unsurpsing: the work needed for some queries can be split into largely independent chunks, whereas other require a lot of coordination.
 
-- **Compute-heavy and large-lookup queries scale best.** String comparisons (`Jaro–Winkler`), joins to a 100m-row table, and medium-cardinality aggregations (`Group by 1m products`) keep 65–84% efficiency up to 192 threads and continue getting faster at 192–384 threads.
-- **Global shuffles and very wide groups hit diminishing returns earlier.** Sorting, window functions (`Row number by customer`), and grouping across 100m distinct keys have to partition and merge huge intermediate state across threads; they typically peak around 128–192 threads and slow down sharply at 256–384.
-- **Fast scans and small-table lookups cap out at 64 threads.** Simple `SUM()`, filters, 100-category aggregations, and joins to a 10k-row lookup table are already memory-bandwidth bound at 64 threads — adding more threads makes them slower even on 16 billion rows.
+This is shown in the following table:
 
-You can compare these three regimes across dataset sizes in the table below:
 
 <QueryTypeExample client:visible />
 
