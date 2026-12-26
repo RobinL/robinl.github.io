@@ -8,6 +8,7 @@ pageWidth: "prose"
 import QueryScaling from './duckdb_2_ec2_scaling/QueryScaling.jsx';
 import RepresentativeExample from './duckdb_2_ec2_scaling/RepresentativeExample.jsx';
 import DataVolumeExample from './duckdb_2_ec2_scaling/DataVolumeExample.jsx';
+import QueryTypeExample from './duckdb_2_ec2_scaling/QueryTypeExample.jsx';
 
 # What size EC2 machine should I use for DuckDB?
 
@@ -59,7 +60,17 @@ You can explore this further in the following interactive table:
 <DataVolumeExample client:visible />
 
 
-### How much does the query type matter
+### How much does the query type matter?
+
+Even on 16 billion rows, different queries sit on completely different scaling curves. The deciding factor is how much independent work each thread can do before it has to read shared memory or merge state with other threads:
+
+- **Compute-heavy and large-lookup queries scale best.** String comparisons (`Jaro–Winkler`), joins to a 100m-row table, and medium-cardinality aggregations (`Group by 1m products`) keep 65–84% efficiency up to 192 threads and continue getting faster at 192–384 threads.
+- **Global shuffles and very wide groups hit diminishing returns earlier.** Sorting, window functions (`Row number by customer`), and grouping across 100m distinct keys have to partition and merge huge intermediate state across threads; they typically peak around 128–192 threads and slow down sharply at 256–384.
+- **Fast scans and small-table lookups cap out at 64 threads.** Simple `SUM()`, filters, 100-category aggregations, and joins to a 10k-row lookup table are already memory-bandwidth bound at 64 threads — adding more threads makes them slower even on 16 billion rows.
+
+You can compare these three regimes across dataset sizes in the table below:
+
+<QueryTypeExample client:visible />
 
 ### How much does spilling to disk matter
 
@@ -75,6 +86,13 @@ You can explore this further in the following interactive table:
 
 ## Other interseting observations
 
+
+### In some cases, the physical layout of the data matters a massive amount
+
+- **Sorting by the grouping key can cut aggregation time by ~9×.** On 1 billion rows (1 million customers, 64 vCPUs), sorting by customer before writing dropped `GROUP BY` time from 1.45 s to 0.16 s in native DuckDB (and from 1.81 s to 0.17 s in Parquet). The sort paid for itself after just two to four queries — and in the 1.15bn-row top-customers test it also shrank the Parquet files from 5.86 GB to 2.47 GB.
+- **Partitioning files by key unlocks multi-process parallelism.** Splitting 1.15 billion purchases across 24 Parquet files with disjoint customer ranges didn't speed up a single DuckDB process (1.64 s vs 1.68 s), but it let six independent processes compute the global top ten in 0.42 s (~4× faster) — and 0.052 s once each file was also sorted.
+- **Key types and spacing can outweigh thread count.** Joining 100 million purchases to 1 million customers on 32 threads took 36 ms with consecutive integers versus 195 ms with 8-character strings — the integer join on 32 threads beat the string join even at 384 threads (78 ms).
+- **Even a single outlier ID can quietly disable a fast path.** On a 1-billion-row join with 1 million customer IDs, raising just the single largest ID from `1,048,576` to `1,048,577` pushed it past DuckDB's perfect hash join threshold and nearly tripled runtime at 64 threads (from 230 ms to 679 ms).
 
 ### - On a large machine, you can sometimes get dramatically better performance by running multiple queries in parallel and assembling results, rather than running a single large query.
 
