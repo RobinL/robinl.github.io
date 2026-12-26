@@ -6,14 +6,15 @@ pageWidth: "prose"
 ---
 
 import QueryScaling from './duckdb_2_ec2_scaling/QueryScaling.jsx';
+import RepresentativeExample from './duckdb_2_ec2_scaling/RepresentativeExample.jsx';
 
-# What size of EC2 machine should I use for my DuckDB workload?
+# What size EC2 machine should I use for DuckDB?
 
 ## Summary
 
-To answer this question, I spent >$500 running thousands of benchmarks on EC2 machines of different sizes with different versions of DuckDB (up to v2.0.1) and datasets varying from a few million rows to 60 billion rows.
+I spent >$500 running thousands of benchmarks on EC2 machines of different sizes with different versions of DuckDB (up to v2.0.1) and datasets varying from a few million rows to 60 billion rows.
 
-**For crunching a billion or more rows of data, a good default machine configuration for DuckDB is 64 vCPUs and 256 GiB of RAM (e.g. an `m8id.16xlarge`)**.  Additional cores often save little time, and can even increase runtime.  Spill to disk can be very costly, so larger machines can be valuable for their higher memory even where the vCPUs are not helpful.
+**For crunching a billion or more rows of data, a good default machine configuration for DuckDB is 64 vCPUs and 256 GiB of RAM (e.g. an `m8id.16xlarge`)**.  Additional cores often save little time, and can even increase runtime.[^1]  Spill to disk can be very costly, so larger machines can be valuable for their higher memory even where the vCPUs are not helpful.
 
 The benchmarking results are quite nuanced - the following bullets try to capture the intuition to help you build a mental model of what to expect on different machines.
 
@@ -26,25 +27,48 @@ The benchmarking results are quite nuanced - the following bullets try to captur
 - RAM is in many ways more inportant than CPU count. Spilling to disk can cause dramatic slowdowns, and higher thread counts can itself cause higher memory requirements.
 
 
-To give a representative example, the following table shows total wall time, total CPU time, and speed multiplier on a 400m groupby, with 100m ustomers.
-[to do: add table showing duckdb threads from 1 to 384 coloured like main table]
+To illustrate, the following table shows total wall time, total CPU time, speed-up, and scaling efficiency across all 22 TPC-H queries at SF100 (~600m `lineitem` rows).
 
-AWS themselves appear to have come to similar conclusions: In Athena (their ‘DuckDB queries as a service’ offering), they scale by adding workers with just 16 vCPUs and 64 GB of RAM each.
+<RepresentativeExample />
 
+## Key metrics
 
-## Key measurements
+To describe the results in more detail I'll concentrate on the following key metrics:
 
-- Efficiency vs linear scaling
-
-
-
-
+- **Wall time**: how long you actually wait for the result.
+- **Total CPU time**: sum of active CPU time (e.g. 4 threads working for 10 seconds = 40 CPU seconds).
+- **Scaling efficiency**: speed-up divided by the increase in threads. 100% implies linear scaling. Lower percentages reflect diminishing returns.
 
 ## Discussion
+
+## How much does spilling to disk matter
+
+## How much does the query type matter
+
+## How much does data volume matter
+
+## How much does CPU type matter
+
+## NUMA cores and sockets
+
+## Does CPU matter
+
+
 
 ### Why have I chosen 64 vCPUs and 256 GiB as the default?
 
 ## - On a large machine, you can sometimes get dramatically better performance by running multiple queries in parallel and assembling results, rather than running a single large query.
+
+
+
+## Detailed results and research dataset
+
+You can use the following interactive graphics to explore my resulst further.
+
+
+<QueryScaling study="synthetic" title="How well do the 15 synthetic queries scale?" followups client:visible />
+
+<QueryScaling study="tpch" title="How well do the 22 TPC-H queries scale?" followups client:visible />
 
 
 ## Annex — Why can fewer threads be faster?
@@ -62,6 +86,7 @@ I tested 1 to 64 threads on an `m8id.16xlarge` and 32 to 384 threads on an `r8id
 
 Speed-up is relative to the lowest thread count tested on the selected machine. A value below 1× means the query took longer. For the synthetic queries, you can also switch to Parquet at 1.6 billion rows on the larger machine.
 
-<QueryScaling study="synthetic" title="How well do the 15 synthetic queries scale?" followups client:visible />
 
-<QueryScaling study="tpch" title="How well do the 22 TPC-H queries scale?" followups client:visible />
+
+
+[^1]: AWS themselves appear to have come to similar conclusions: In Athena (their ‘DuckDB queries as a service’ offering), they scale by adding workers with just 16 vCPUs and 64 GB of RAM each.
