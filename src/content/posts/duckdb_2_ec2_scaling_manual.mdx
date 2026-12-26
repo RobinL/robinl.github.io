@@ -10,11 +10,13 @@ import RepresentativeExample from './duckdb_2_ec2_scaling/RepresentativeExample.
 
 # What size EC2 machine should I use for DuckDB?
 
+##### DuckDB fans:  I spent $500 benchmarking DuckDB on massinve EC2c instances so you don't have to!
+
 ## Summary
 
-I spent >$500 running thousands of benchmarks on EC2 machines of different sizes with different versions of DuckDB (up to v2.0.1) and datasets varying from a few million rows to 60 billion rows.
+I spent >$500[^1] running thousands of benchmarks on EC2 machines of different sizes with different versions of DuckDB (up to v2.0.1) and datasets varying from a few million rows to 60 billion rows.
 
-**For crunching a billion or more rows of data, a good default machine configuration for DuckDB is 64 vCPUs and 256 GiB of RAM (e.g. an `m8id.16xlarge`)**.  Additional cores often save little time, and can even increase runtime.[^1]  Spill to disk can be very costly, so larger machines can be valuable for their higher memory even where the vCPUs are not helpful.
+**For crunching a billion or more rows of data, a good default machine configuration for DuckDB is 64 vCPUs and 256 GiB of RAM (e.g. an `m8id.16xlarge`)**.  Additional cores often save little time, and can even increase runtime.[^2]  Spill to disk can be very costly, so larger machines can be valuable for their higher memory even where the vCPUs are not helpful.
 
 The benchmarking results are quite nuanced - the following bullets try to capture the intuition to help you build a mental model of what to expect on different machines.
 
@@ -41,29 +43,36 @@ To describe the results in more detail I'll concentrate on the following key met
 
 ## Discussion
 
-## How much does spilling to disk matter
+### How much does the query type matter
 
-## How much does the query type matter
+### How much does spilling to disk matter
 
-## How much does data volume matter
+### How much does data volume matter
 
-## How much does CPU type matter
+### How much does CPU type matter
 
-## NUMA cores and sockets
+### NUMA cores and sockets
 
-## Does CPU matter
+### Does CPU matter
 
 
 
-### Why have I chosen 64 vCPUs and 256 GiB as the default?
+## Other interseting observations
 
-## - On a large machine, you can sometimes get dramatically better performance by running multiple queries in parallel and assembling results, rather than running a single large query.
+
+### - On a large machine, you can sometimes get dramatically better performance by running multiple queries in parallel and assembling results, rather than running a single large query.
+
+### Notes on physical machien layout and pinning CPU cores
+
+### Should I use? Hyperthreading
 
 
 
 ## Detailed results and research dataset
 
-You can use the following interactive graphics to explore my resulst further.
+
+
+You can use the following interactive graphics to explore my resulst further.  Alternatively I have shared a CC BY 4.0 research ready dataset if you wish to perform further analysis - see [here](https://github.com/RobinL/duckdb-ec2-scaling-benchmarks).
 
 
 <QueryScaling study="synthetic" title="How well do the 15 synthetic queries scale?" followups client:visible />
@@ -89,4 +98,5 @@ Speed-up is relative to the lowest thread count tested on the selected machine. 
 
 
 
-[^1]: AWS themselves appear to have come to similar conclusions: In Athena (their ‘DuckDB queries as a service’ offering), they scale by adding workers with just 16 vCPUs and 64 GB of RAM each.
+[^1]: Funded using credits granted to [Splink](https://github.com/moj-analytical-services/splink) via the [AWS Open Source Credits Program](https://aws.amazon.com/blogs/opensource/aws-promotional-credits-open-source-projects/); AWS had no other involvement in this work.
+[^2]: AWS themselves appear to have come to similar conclusions: In Athena (their ‘DuckDB queries as a service’ offering), they scale by adding workers with just 16 vCPUs and 64 GB of RAM each.
