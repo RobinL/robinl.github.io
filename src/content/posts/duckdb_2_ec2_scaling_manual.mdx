@@ -5,13 +5,17 @@ category: "unlisted"
 pageWidth: "prose"
 ---
 
+import Subtitle from '../../components/probabilistic/Subtitle.jsx';
 import QueryScaling from './duckdb_2_ec2_scaling/QueryScaling.jsx';
 import RepresentativeExample from './duckdb_2_ec2_scaling/RepresentativeExample.jsx';
 import DataVolumeExample from './duckdb_2_ec2_scaling/DataVolumeExample.jsx';
 import QueryTypeExample from './duckdb_2_ec2_scaling/QueryTypeExample.jsx';
 import CpuTypeExample from './duckdb_2_ec2_scaling/CpuTypeExample.jsx';
+import VersionExample from './duckdb_2_ec2_scaling/VersionExample.jsx';
 
 # What size EC2 machine should I use for DuckDB?
+
+<Subtitle>Is a 384 vCPU, 1.5 TB RAM monster machine really best?</Subtitle>
 
 ##### DuckDB fans:  I spent $500 benchmarking DuckDB on massinve EC2c instances so you don't have to!
 
@@ -112,9 +116,16 @@ The biggest factor is that AMD and Graviton4 give you one physical core per vCPU
 
 ### How much does duckdb version matter?
 
+A great deal. Moving from DuckDB 1.5.6 to 2.0.0 — and on to the 2.1 development build — delivered large speedups across almost every workload, especially at high thread counts.
 
+- **Upgrading from 1.5.6 to 2.0.0/2.0.1 cut TPC-H SF1,000 runtime nearly in half.** Across all 22 queries on `r8id.96xlarge`, total wall time at 128 threads dropped from 91.2s in 1.5.6 to 48.3s in 2.0.0 and 47.6s in 2.0.1.
+- **2.0.1 brought small, steady gains over 2.0.0 — with bigger wins on heavy aggregations.** On 16bn rows at 192 threads, grouping by 20m customers fell from 36.9s in 2.0.0 to 22.7s in 2.0.1, and windowing over 1m accounts fell from 143.9s to 123.4s.
+- **The 2.1 development build is another big leap — particularly at 128–192 threads.** On TPC-H SF1,000 it reached 25.5s at 192 threads (~3.4× faster than 1.5.6 and ~1.9× faster than 2.0.1), and on 16bn-row `GROUP BY` over 20m customers it reached 11.9s at 128 threads (87% scaling efficiency vs 40% in 2.0.1).
+- **The headline rule still holds.** Newer versions push out the knee of the scaling curve — making 128 and 192 threads genuinely worthwhile on large datasets — but going past 192 threads still brings diminishing or negative returns.
 
+You can compare all four builds across thread counts and workloads below:
 
+<VersionExample client:visible />
 
 ## Other interseting observations
 
