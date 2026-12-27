@@ -216,39 +216,20 @@ DuckDB performance has showed big improvements in scaling efficiency on high vCP
 
 <VersionExample client:visible />
 
+### How much does operating system matter?
+
+
+### How much does performance differ between parquet and DuckDB database format?
+
 ## Other interesting observations
 
-### How much RAM do I need for a 5 GB DuckDB database?
+### Sometimes, reducing threads may avoid spill-to-disk
 
-You might reasonably expect 16 GiB to be plenty.
+Higher thread counts can cause greater memory usage, resulting in spill to disk.  Since spill to disk causes dramatic slowdowns, you can sometimes improve speed by reducing threads e.g. using `SET threads = 64`.
 
-In the [spilling example above](#how-much-does-spilling-to-disk-matter), the entire DuckDB database occupied just **5.38 GB** on disk.  Yet on a machine with 16 GiB of RAM, DuckDB spilled 12.3 GB to the local SSD.
+### More RAM can help even if there's no spilling
 
-Think about what DuckDB has to remember as it reads through the 200m transactions.  If I want to know how much I've sold, I need one running total.  If I want to know how much I've sold *to each customer*, I need 100m running totals.  And in this example I was calculating 12 different aggregates per customer.
-
-I also tried calculating just total spend per customer.  Here are the results on three 8 vCPU machines with local NVMe storage and DuckDB 2.0.1.
-
-| Instance | GiB RAM | One sum | 12 aggregates |
-| :--- | ---: | ---: | ---: |
-| `c8id.2xlarge` | 16 | 2.79s | 38.84s |
-| `m8id.2xlarge` | 32 | 2.52s | 17.84s |
-| `r8id.2xlarge` | 64 | 2.61s | 11.78s |
-
-With one sum, none of the queries spilled and buying more RAM made very little difference.  With 12 aggregates, moving from the `c` to the `r` family more than tripled performance without adding a single vCPU.
-
-Now suppose I've decided I need **64 GiB of RAM**.  I can buy that in three quite different ways.  The same 12 aggregates took 11.78s on the 8 vCPU `r8id.2xlarge`, 6.36s on the 16 vCPU `m8id.4xlarge` and 3.99s on the 32 vCPU `c8id.8xlarge`.  None of them spilled.
-
-#### Is there a cheaper way of getting a query to fit in memory?
-
-In one fairly extreme example I grouped 400m rows into 100m groups on the 384 vCPU machine.  I set DuckDB's memory limit to 32 GB.  With 128 threads it spilled to disk and took **26.65s**.
-
-Doubling the memory limit to 64 GB got the time down to 0.33s.  Alternatively, I could leave the memory limit at 32 GB, run `SET threads = 64` and get my answer in **0.45s**.
-
-This was with an early DuckDB 2.1 alpha (`2.1.0-alpha61618`).  I didn't see the same dramatic slowdown in 2.0.0.  But it's well worth trying fewer threads before paying for more RAM.
-
-#### Can more RAM help even if there's no spilling?
-
-Yes, if it saves you **re-reading the input data**.  I ran all 22 TPC-H queries at SF1,000 on three 64 vCPU machines.  The DuckDB database was about 305 GB.
+More RAM can avoid re-reading the input data.  For example, I ran all 22 TPC-H queries at SF1,000 on three 64 vCPU machines.  The DuckDB database was about 305 GB.
 
 | Instance | GiB RAM | Wall time | Read from SSD |
 | :--- | ---: | ---: | ---: |
@@ -256,15 +237,11 @@ Yes, if it saves you **re-reading the input data**.  I ran all 22 TPC-H queries 
 | `m8id.16xlarge` | 256 | 67.1s | 43 GB |
 | `r8id.16xlarge` | 512 | 65.4s | 0 GB |
 
-I used DuckDB 2.0.0 with 64 threads.  Wall time is the sum of the 22 query medians.  Disk reads are what I measured across all four timed runs of each query, excluding warm-ups.  The samples covered 91–96% of the timed intervals and I didn't see any temporary files.
 
-So the 256 GiB machine was almost as fast as the 512 GiB machine even though **the database wouldn't fit in RAM**.  A query may only need a subset of the columns.
 
-At the Spot prices I got, moving from 128 GiB to 256 GiB cost 36% more per hour but **a third less to run the 22 queries**.  I'd monitor disk reads as well as spilling, particularly if I'm repeatedly querying the same data.
+### Not all CPUs are equal: Socets and NUMA
 
-### Does it matter which CPUs DuckDB uses?
-
-Quite a lot.  I ran the same 22 TPC-H queries at SF100 on the same machine, with the same number of threads, and managed to make them take 31% longer just by changing which CPUs I used.
+In one experiment, changing the choice of CPUs used caused the workload to tkae 31% longer.
 
 It helps to understand the physical layout of the Intel `r8id.96xlarge`.
 
@@ -282,17 +259,18 @@ I pinned each DuckDB thread to a particular vCPU.  For each configuration I time
 | 192 | 192 | 6 | 2 | 5.59s |
 | 384 | 192 | 6 | 2 | 6.69s |
 
-In the first two rows, all I did was move 32 of the 96 threads onto the other socket.  Keeping them on one socket was faster in all five runs.  **My best time was with just a quarter of the available vCPUs.**
 
-Why might this matter?  NUMA stands for *non-uniform memory access*.  A core can access all the RAM on the machine, but some of it is quicker to get at than the rest.
+Why might this matter?  NUMA stands for non-uniform memory access.  A core can access all the RAM on the machine, but some of it is quicker to get at than the rest.
 
 In a separate experiment I joined 1bn rows to a lookup table of 100m rows, keeping the CPUs fixed on one NUMA node.  With the data in local RAM it took 2.36s.  Forcing DuckDB to use RAM on the other socket, it took between 3.38s and 4.61s depending on the node.  I don't know how much of the TPC-H slowdown this explains.
 
-**Setting `threads = 96` doesn't tell DuckDB which 96 CPUs to use.**  On Linux you can see which CPUs share a core, a socket or a NUMA node using `lscpu -e=CPU,CORE,SOCKET,NODE`.
+On Linux you can see which CPUs share a core, a socket or a NUMA node using `lscpu -e=CPU,CORE,SOCKET,NODE`.
 
-#### Should I use hyperthreading?
+### Should I use hyperthreading?
 
-There are two ways I can get from 32 to 64 threads on this machine.  I can use the second hardware thread on each of my 32 cores, or give DuckDB another 32 physical cores.
+On Intel machine hyperthreading means there are are 2 vCPUs per physical core.  One of the strongest results was hyperthreading offered little advantage.
+
+I tested this directly.  There are two ways to can get from 32 to 64 threads on this machine.  I can use the second hardware thread on each of my 32 cores, or give DuckDB another 32 physical cores.
 
 I tried both on 1bn rows, keeping to the same two NUMA nodes on one socket.  The group by had 10m groups and the join was to a 10m row lookup table.
 
@@ -302,19 +280,15 @@ I tried both on 1bn rows, keeping to the same two NUMA nodes on one socket.  The
 | 64 | 32 | 1,587ms | 1,338ms | 1,734ms |
 | 64 | 64 | 1,272ms | 735ms | 1,223ms |
 
-For the join, hyperthreading saved me 4% of the time.  Doubling the number of physical cores saved me 47%.  Conversely, for Jaro–Winkler I'd be quite pleased with the 30% saving from hyperthreading alone.
+#### DuckDB 2.0 automatically pins threads above 64
 
-On these Intel machines I'd try setting `threads` to half the vCPU count as well as the full number.  On the AMD and Graviton machines above I already get a physical core per vCPU.
-
-#### Why were 65 threads so much faster than 64?
-
-On the 384 vCPU machine, joining 256m sales to a customer table took **296ms at 64 threads and 222ms at 65 threads**.  That's quite some contribution from the 65th thread!
+On the 384 vCPU machine, joining 256m sales to a customer table took 296ms at 64 threads and 222ms at 65 threads.
 
 It turned out that 65 was the point at which DuckDB 2.0.0 automatically started pinning its background threads to individual CPUs on this machine.
 
 I could get almost all the benefit at 64 threads by running `SET pin_threads = 'on'` (228ms).  Turning pinning off at 65 threads put the time back up to 283ms.
 
-I wouldn't turn this on indiscriminately.  In another test at 64 threads, pinning cut the time for a billion-row join from 1.89s to 1.39s, but increased the time for a simple `sum()` from 26ms to 69ms.
+
 
 ### How much does the physical layout of the data matter?
 
@@ -444,7 +418,7 @@ One final complication.  **I can't simulate a 192 vCPU machine by setting `threa
 - If I'm spilling to disk I'd try fewer threads, then a machine with more RAM at the same vCPU count.  If I keep reading the same data from disk I'd also try more RAM.
 - If doubling the threads nearly halves the time, I'd try the next size up.  If it makes very little difference, I'd try the next size down, checking I still have enough RAM.  In either case I'd time the job on the actual instance I'm thinking of renting.
 
-## Detailed results and research dataset
+## Detailed results, research-ready dataset and methodology
 
 You can explore the individual queries below.  Select a cell to see the timings for each pass, or download the underlying data as a CSV.
 
