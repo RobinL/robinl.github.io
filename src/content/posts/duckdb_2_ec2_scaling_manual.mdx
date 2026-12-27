@@ -8,13 +8,15 @@ pageWidth: "prose"
 import Subtitle from '../../components/probabilistic/Subtitle.jsx';
 import DefinitionToolTip from '../../components/probabilistic/DefinitionToolTip.jsx';
 import QueryScaling from './duckdb_2_ec2_scaling/QueryScaling.jsx';
+import parquetReportsUrl from './duckdb_2_ec2_scaling/parquet-reports.csv?url';
+import s3ReportsUrl from './duckdb_2_ec2_scaling/s3-reports.csv?url';
+import s3QueriesUrl from './duckdb_2_ec2_scaling/s3-queries.csv?url';
 import RepresentativeExample from './duckdb_2_ec2_scaling/RepresentativeExample.jsx';
 import DataVolumeExample from './duckdb_2_ec2_scaling/DataVolumeExample.jsx';
 import QueryTypeExample from './duckdb_2_ec2_scaling/QueryTypeExample.jsx';
 import CpuTypeExample from './duckdb_2_ec2_scaling/CpuTypeExample.jsx';
 import VersionExample from './duckdb_2_ec2_scaling/VersionExample.jsx';
 import FieldGuide from './duckdb_2_ec2_scaling/FieldGuide.jsx';
-import TopCustomers from './duckdb_2_ec2_scaling/TopCustomers.jsx';
 
 <style>{`
   .prose th + th, .prose td + td { padding-left: 0.65em; }
@@ -92,24 +94,24 @@ import TopCustomers from './duckdb_2_ec2_scaling/TopCustomers.jsx';
         <li><a href="#how-much-does-cpu-type-matter">How much does CPU type matter?</a></li>
         <li><a href="#how-much-does-duckdb-version-matter">How much does DuckDB version matter?</a></li>
         <li><a href="#how-much-does-operating-system-matter">How much does operating system matter?</a></li>
-        <li><a href="#how-much-does-performance-differ-between-parquet-and-duckdb-database-format">How much does performance differ between Parquet and DuckDB database format?</a></li>
+        <li><a href="#should-i-query-parquet-directly-or-load-it-into-duckdb-first">Should I query Parquet directly or load it into DuckDB first?</a></li>
+        <li><a href="#should-i-query-s3-directly-or-download-the-data-first">Should I query S3 directly or download the data first?</a></li>
       </ul>
     </li>
     <li><a href="#other-interesting-observations">Other interesting observations</a></li>
-    <li><a href="#when-would-i-actually-pay-for-the-384-vcpu-machine">When would I actually pay for the 384 vCPU machine?</a></li>
-    <li><a href="#detailed-results-and-research-dataset">Detailed results and research dataset</a></li>
+    <li><a href="#detailed-results-research-ready-dataset-and-methodology">Detailed results, research-ready dataset and methodology</a></li>
   </ul>
 </nav>
 
 ## Summary
 
-I spent over $500[^1] running thousands of benchmarks on a variety of EC2 machines to understand the best setup for DuckDB.
+I spent over $500 running thousands of benchmarks on a variety of EC2 machines to understand the best setup for DuckDB.
 
-**Boiling this down to a single recommendation, a good starting point for workloads of a billion or more rows is a `m8a.16xlarge` (64 vCPUs and 256 GiB of RAM).**
+**Boiling this down to a single recommendation, a good starting point for workloads of a billion or more rows is a `m8a.16xlarge` (AMD EPYC with 64 vCPUs and 256 GiB of RAM).**
 
-Additional cores often save little time, and can even increase runtime.[^2].  More RAM may be beneficial, but only if your queries are spilling to disk.
+Additional cores often save little time, and can even increase runtime.[^1]  More RAM may be beneficial, but only if your queries are spilling to disk.
 
-The this post contains detailed benchmarking results and a research-ready dataset. But first, the following summary bullets try to capture the intuition to help you understand the results at a high level.
+The this post contains detailed benchmarking results and a research-ready dataset. But first, the following summary bullets try to capture the intuition to help you understand the results.
 
 - Parallelising calculations comes at a significant cost: <DefinitionToolTip term="total_cpu_time" text="total CPU time" /> and peak memory will be higher the more vCPUs (threads) you use.
 
@@ -235,26 +237,57 @@ I then tried running the same SQL from Python.  On Linux it made almost no diffe
 
 There's already [a DuckDB issue about slow queries in Python on Windows](https://github.com/duckdb/duckdb/issues/24027).
 
-### How much does performance differ between Parquet and DuckDB database format?
+<div id="how-much-does-performance-differ-between-parquet-and-duckdb-database-format"></div>
 
-Suppose I've got 1.6bn sales in a Parquet file.  Is it worth loading them into DuckDB?
+### Should I query Parquet directly or load it into DuckDB first?
 
-At 64 threads, counting and adding up sales for the last three months was **nearly 17 times faster** using a DuckDB table.  But the join to 100m customers actually saved me more time (526ms vs 316ms).
+#### How much faster are DuckDB tables?
 
-| Query | Parquet | DuckDB table |
-| :--- | ---: | ---: |
-| Total sales | 368ms | 78ms |
-| Count and total sales in Q4 2025 | 336ms | **20ms** |
-| Total sales by category (100 groups) | 426ms | 93ms |
-| Join to 100m customers | 2,425ms | 1,899ms |
+I ran a report consisting of four queries on 1.6bn sales.  **All four ran faster on DuckDB tables.**  The biggest speed-up was on the date filter, but the join saved me the most time.
 
-<div class="table-note">DuckDB 2.0.1 · 64 threads on an <code>r8id.96xlarge</code> · Median of four warm timings per query. I exported the same tables to local Parquet files using ZSTD compression. The timings exclude the cost of converting the data.</div>
+| Query | Parquet | DuckDB table | Speed-up |
+| :--- | ---: | ---: | ---: |
+| Count and total sales in Q4 2025 | 277ms | 21ms | **13.4×** |
+| Total sales | 288ms | 30ms | 9.6× |
+| Total sales by category | 419ms | 117ms | 3.6× |
+| Join to 100m customers | 1,752ms | 1,313ms | 1.3× |
 
-I wondered whether DuckDB was reading the whole Parquet file to find the last three months of sales.  `EXPLAIN ANALYZE` showed that it skipped about 88% of the row groups in both formats.  Giving DuckDB more threads didn't help.  At 384 threads the same query on Parquet took **445ms**.
+<div class="table-note">Median wall time over 49 repeats after the first run, using the four sales columns needed for the report. Both formats were on the same EBS volume.</div>
 
-For a one-off query I'd read the Parquet file directly.  If I was repeatedly querying the same data, I'd time the import and see how many queries it would take to pay for itself.
+#### Is it worth importing the data?
 
-You can compare the formats in the [synthetic benchmarks below](#detailed-results-research-ready-dataset-and-methodology).  Select **Parquet** and **Time (s)**.  The italic rows show the same queries on DuckDB tables in the same run.
+**For a one-off analysis I'd query the Parquet files directly.**  I could run the whole report ten times in the 39 seconds it took just to load the columns I needed into DuckDB.
+
+| Total wall time including import | 1 report | 10 reports | 50 reports |
+| :--- | ---: | ---: | ---: |
+| Query Parquet directly | **14.6s** | **39.4s** | 149.1s |
+| Import the 4 sales columns I needed | 40.9s | 54.3s | **113.6s** |
+| Import all 11 sales columns | 75.2s | 88.6s | 147.9s |
+
+<div class="table-note">DuckDB 2.0.1 · 64 threads on an <code>m8a.16xlarge</code> · ZSTD-compressed Parquet on EBS gp3 (1,000 MiB/s). Each test started with uncached files and ran 50 reports in one session. Both imports included the customers table. <a href={parquetReportsUrl} download="parquet-reports.csv">Download all 50 timings (CSV)</a>.</div>
+
+After the first run, the median time per report was 2.74s on Parquet and 1.48s on either DuckDB table.  **Importing just the columns I needed paid for itself on the 22nd run.**  Importing everything took about 50 runs to break even.
+
+If you have to reload the data every night, it's how much time you save on queries *each day* that matters.
+
+### Should I query S3 directly or download the data first?
+
+**I'd start by querying S3 directly.**  I repeated the four-query report above with the data on S3.  With the sales split across 64 Parquet files, it took less than a second to count and total the sales in Q4.
+
+Downloading the entire dataset took about 11s whether I stored it in a single DuckDB database or split the sales across 64 Parquet files.
+
+| Data on S3 | First query | 1 report | 5 reports | Download then run 5 reports |
+| :--- | ---: | ---: | ---: | ---: |
+| Single DuckDB database | 2.19s | 12.0s | **18.0s** | 18.7s |
+| Parquet, one file per table | 1.34s | 12.8s | 24.0s | 24.7s |
+| Parquet, 64 sales files | **0.94s** | 12.2s | 21.6s | 21.7s |
+| Parquet, one sales file per month | 1.10s | 11.5s | 20.0s | 21.2s |
+
+<div class="table-note">DuckDB 2.0.1 · 64 threads on an <code>m8a.16xlarge</code> in the same region as S3. Mean of two passes, each starting in a fresh session. The first three timings query S3 directly. The last includes downloading both tables to EBS using <code>aws s3 sync</code> with <a href="#make-sure-you-optimise-s3-transfer-before-optimising-duckdb">CRT enabled</a>. The monthly test also filtered on the partition key. <a href={s3ReportsUrl} download="s3-reports.csv">Report timings and network traffic (CSV)</a> · <a href={s3QueriesUrl} download="s3-queries.csv">Individual queries (CSV)</a>.</div>
+
+Why was there so little benefit to downloading the data, even when I ran the report five times?  DuckDB could cache the data it needed.  When I used `ATTACH` to query the 39GB DuckDB database on S3, the machine received about 16.5GB over the network for the first report and **less than 1MB for the next four combined**.
+
+I had 256 GiB of RAM and was repeatedly reading the same columns.  I'd be more inclined to test downloading first if I was querying different parts of the data each time.
 
 ## Other interesting observations
 
@@ -353,71 +386,23 @@ On the 384 vCPU machine I joined 1bn purchases to 1m customers.  The smallest cu
 
  The explanation is thic change took me just over the [maximum range of integer keys](https://github.com/duckdb/duckdb/blob/v2.0.0/src/execution/operator/join/perfect_hash_join_executor.cpp#L108-L128) for DuckDB 2.0.0's perfect hash join.  Both plans just said `HASH_JOIN`.
 
-### Can I split a query up and run the bits in parallel?
+### Manually splitting work across DuckDB processes can beat DuckDB's own parallelism
 
-Suppose I want to know who my ten biggest customers are.
+Because a single DuckDB process hits diminishing returns at high thread counts and pays coordination overhead across NUMA nodes, splitting a workload across several smaller DuckDB processes yourself can be much faster than letting one DuckDB instance use the whole machine.
 
-```sql
-SELECT customer, sum(cents) AS total
-FROM purchases
-GROUP BY customer
-ORDER BY total DESC, customer
-LIMIT 10
-```
+For example, to find the top 10 customers by total spend across 1.15bn purchases (12m customers) stored in 24 customer-partitioned Parquet files, running six separate DuckDB processes over 4 files each and combining their top-10 results was nearly **4× faster** than running one DuckDB process over all 24 files:
 
-I used DuckDB 2.0.0 to write 1.15bn purchases by 12m customers to 24 Parquet files.  I tried two layouts.  In the first, every customer appeared in every file.  In the second, **all the purchases for any one customer were in the same file**.
-
-With the second layout I could give four files to each of six DuckDB processes.  Each process returned its top ten.  To get my answer I just had to sort 60 rows in Python using the same ordering and keep the first ten.
-
-Why does this work?  If you're eleventh on one process's list, there are already ten people ahead of you globally.  If I'd split the files by month, the biggest customer over the year might never have made the top ten in any month.
-
-I also tried doing the whole thing in SQL, combining the six sets of results using `UNION ALL` in a single DuckDB process.
-
-<TopCustomers client:visible />
-
-On the `r8id.96xlarge`, splitting the files by customer made little difference to the original query (1.71s vs 1.64s).  The `UNION ALL` query took 1.13s.  Six processes got the answer in 669ms, falling to **424ms** when I used `numactl` to give each process the CPUs of a separate NUMA node.
-
-Sorting by customer *within* each file helped even more.  The files shrank from 5.86 GB to 2.47 GB.  One process took 157ms and six took **52ms**.
-
-The 52ms includes combining the results.  I did give myself rather favourable conditions.  Every customer made exactly 96 purchases, so the work split evenly.  The processes were already running and warmed up.  Starting them took about 76ms and rewriting the files in sorted order took 3.98s.
-
-#### What if I have lots of independent queries?
-
-In a separate experiment with DuckDB 2.0.0 I repeatedly grouped 256m sales by customer for 30 seconds.  This time each process read the whole table and returned its own answer.
-
-| DuckDB processes | Median time per query | Queries per second |
+| Approach | Processes × threads | Wall time |
 | :--- | ---: | ---: |
-| 1 × 128 threads | **0.36s** | 2.76 |
-| 12 × 16 threads | 1.30s | **9.11** |
+| Single DuckDB process | 1 × 256 | 1,641ms |
+| Six processes (unpinned) | 6 × 64 | 669ms |
+| Six processes (pinned to separate NUMA nodes) | 6 × 64 | **424ms** |
 
-These were the best single and multi-process results I got on the 384 vCPU machine.  I gave each of the 12 processes its own 16 physical cores and local memory.
-
-I'd much rather have the first configuration if I was sitting at a keyboard waiting for the answer.  If I had a thousand jobs to run overnight, I'd take the second.
+<div class="table-note">DuckDB 2.0.0 on 384 vCPUs (<code>r8id.96xlarge</code>) · 1.15bn purchases across 12m customers in 24 Parquet files where all purchases for a given customer live in the same file, using the fastest tested thread count for each approach (timings include combining the 60 rows in Python and use pre-warmed processes).</div>
 
 <span id="how-much-does-the-operating-system-matter"></span>
 
-### How many of my 64 CPUs was I actually using on Windows?
-
-In an earlier experiment I generated the data and ran the queries in the same Python process on each machine.  I used DuckDB 2.0.1 on two AMD `m8a.16xlarge` instances, one running Amazon Linux 2023 and the other Windows Server 2025.
-
-I got quite a surprise before I'd even run the first query.  Generating the 29.5 GB TPC-H database at SF100, including checkpointing and closing the database, took **53 seconds on Linux and 14 minutes 16 seconds on Windows**.
-
-What if I've already got the data?  The first query in the randomised running order was Q14, which calculates the percentage of revenue from promotional products.  Here's what happened when I doubled the thread count from 32 to 64.  These are the two timings from the first pass, after a warm-up at each setting.
-
-| OS | Threads | Run 1 | Run 2 | Avg CPUs used |
-| :--- | ---: | ---: | ---: | ---: |
-| Linux | 32 | 125ms | 130ms | 29.2 |
-| Linux | 64 | 93ms | 92ms | 53.7 |
-| Windows | 32 | 5,997ms | 6,142ms | 1.7 |
-| Windows | 64 | 5,749ms | 5,834ms | 1.8 |
-
-The last column is the interesting one.  On Windows, even with `threads = 64`, I used an average of 10.37 seconds of CPU time in 5.79 seconds of wall time, equivalent to keeping **fewer than two CPUs busy**.  See also the [comparison of Python and the DuckDB command line](#how-much-does-operating-system-matter).
-
-I wouldn't generalise from one query on one pair of machines.  In an earlier [Splink](https://github.com/moj-analytical-services/splink) experiment on 4 vCPU `r8id.xlarge` instances the difference was much smaller.  The same record linkage job, including writing the results to Parquet, took 21.2s on Linux and 33.2s on Windows Server 2022 with a development build of DuckDB 2.0.  I only ran it once on each.
-
-### How to nerf your results
-
-One fairly effective way of doing this is to pay for hundreds of vCPUs and then have them sit idle whilst you transfer data to and from S3.
+### Make sure you optimise S3 transfer before optimising DuckDB
 
 In [some earlier experiments with DuckDB 1.5.2](/optimising_duckdb_performance_large_ec2_instances/#s3-io), downloading 3.9 GiB using `aws s3 sync` took about 8s.  Enabling the AWS Common Runtime (CRT) transfer client cut this to about 1s.
 
@@ -441,5 +426,4 @@ Two things to look out for in the TPC-H results below with DuckDB 2.0.1.
 
 I've put the [research dataset on GitHub](https://github.com/RobinL/duckdb-ec2-scaling-benchmarks).  It's a single Parquet file containing the individual timings, SQL, machine and DuckDB settings, and, where available, query plans and profiles.  The data are licensed under CC BY 4.0.  The separate Windows comparisons aren't in this extract.
 
-[^1]: Funded using credits granted to [Splink](https://github.com/moj-analytical-services/splink) via the [AWS Open Source Credits Program](https://aws.amazon.com/blogs/opensource/aws-promotional-credits-open-source-projects/); AWS had no other involvement in this work.
-[^2]: AWS themselves appear to have come to similar conclusions: In Athena (their ‘DuckDB queries as a service’ offering), they scale by adding workers with just 16 vCPUs and 64 GB of RAM each.
+[^1]: AWS themselves appear to have come to similar conclusions: In Athena (their ‘DuckDB queries as a service’ offering), they scale by adding workers with just 16 vCPUs and 64 GB of RAM each.
