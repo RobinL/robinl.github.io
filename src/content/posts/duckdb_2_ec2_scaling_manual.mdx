@@ -12,6 +12,16 @@ import DataVolumeExample from './duckdb_2_ec2_scaling/DataVolumeExample.jsx';
 import QueryTypeExample from './duckdb_2_ec2_scaling/QueryTypeExample.jsx';
 import CpuTypeExample from './duckdb_2_ec2_scaling/CpuTypeExample.jsx';
 import VersionExample from './duckdb_2_ec2_scaling/VersionExample.jsx';
+import FieldGuide from './duckdb_2_ec2_scaling/FieldGuide.jsx';
+import TopCustomers from './duckdb_2_ec2_scaling/TopCustomers.jsx';
+
+<style>{`
+  .prose th + th, .prose td + td { padding-left: 0.65em; }
+  .prose table { font-variant-numeric: tabular-nums; }
+  @media (max-width: 42rem) {
+    .prose table { display: block; overflow-x: auto; font-size: 0.8rem; }
+  }
+`}</style>
 
 # What size EC2 machine should I use for DuckDB?
 
@@ -140,49 +150,235 @@ You can compare all four builds across thread counts and workloads below:
 
 <VersionExample client:visible />
 
-## Other interseting observations
+## Other interesting observations
 
-### NUMA cores and sockets
+### How much RAM do I need for a 5 GB DuckDB database?
 
+You might reasonably expect 16 GiB to be plenty.
 
-### In some cases, the physical layout of the data matters a massive amount
+In the [spilling example above](#how-much-does-spilling-to-disk-matter), the entire DuckDB database occupied just **5.38 GB** on disk.  Yet on a machine with 16 GiB of RAM, DuckDB spilled 12.3 GB to the local SSD.
 
-- **Sorting by the grouping key can cut aggregation time by ~9×.** On 1 billion rows (1 million customers, 64 vCPUs), sorting by customer before writing dropped `GROUP BY` time from 1.45 s to 0.16 s in native DuckDB (and from 1.81 s to 0.17 s in Parquet). The sort paid for itself after just two to four queries — and in the 1.15bn-row top-customers test it also shrank the Parquet files from 5.86 GB to 2.47 GB.
-- **Partitioning files by key unlocks multi-process parallelism.** Splitting 1.15 billion purchases across 24 Parquet files with disjoint customer ranges didn't speed up a single DuckDB process (1.64 s vs 1.68 s), but it let six independent processes compute the global top ten in 0.42 s (~4× faster) — and 0.052 s once each file was also sorted.
-- **Key types and spacing can outweigh thread count.** Joining 100 million purchases to 1 million customers on 32 threads took 36 ms with consecutive integers versus 195 ms with 8-character strings — the integer join on 32 threads beat the string join even at 384 threads (78 ms).
-- **Even a single outlier ID can quietly disable a fast path.** On a 1-billion-row join with 1 million customer IDs, raising just the single largest ID from `1,048,576` to `1,048,577` pushed it past DuckDB's perfect hash join threshold and nearly tripled runtime at 64 threads (from 230 ms to 679 ms).
+Think about what DuckDB has to remember as it reads through the 200m transactions.  If I want to know how much I've sold, I need one running total.  If I want to know how much I've sold *to each customer*, I need 100m running totals.  And in this example I was calculating 12 different aggregates per customer.
 
-### - On a large machine, you can sometimes get dramatically better performance by running multiple queries in parallel and assembling results, rather than running a single large query.
+I also tried calculating just total spend per customer.  Here are the results on three 8 vCPU machines with local NVMe storage and DuckDB 2.0.1.
 
-### Notes on physical machien layout and pinning CPU cores
+| Instance | GiB RAM | One sum | 12 aggregates |
+| :--- | ---: | ---: | ---: |
+| `c8id.2xlarge` | 16 | 2.79s | 38.84s |
+| `m8id.2xlarge` | 32 | 2.52s | 17.84s |
+| `r8id.2xlarge` | 64 | 2.61s | 11.78s |
 
-### Should I use? Hyperthreading
+With one sum, none of the queries spilled and buying more RAM made very little difference.  With 12 aggregates, moving from the `c` to the `r` family more than tripled performance without adding a single vCPU.
 
-### Windows is much slower than linux
+Now suppose I've decided I need **64 GiB of RAM**.  I can buy that in three quite different ways.  The same 12 aggregates took 11.78s on the 8 vCPU `r8id.2xlarge`, 6.36s on the 16 vCPU `m8id.4xlarge` and 3.99s on the 32 vCPU `c8id.8xlarge`.  None of them spilled.
 
+#### Is there a cheaper way of getting a query to fit in memory?
 
-### How to nerf your resulst
+In one fairly extreme example I grouped 400m rows into 100m groups on the 384 vCPU machine.  I set DuckDB's memory limit to 32 GB.  With 128 threads it spilled to disk and took **26.65s**.
 
-https://www.robinlinacre.com/optimising_duckdb_performance_large_ec2_instances/
+Doubling the memory limit to 64 GB got the time down to 0.33s.  Alternatively, I could leave the memory limit at 32 GB, run `SET threads = 64` and get my answer in **0.45s**.
 
-Note a few thing we found here that can make everyting go slowly just coz of slow data transfer etc.
+This was with an early DuckDB 2.1 alpha (`2.1.0-alpha61618`).  I didn't see the same dramatic slowdown in 2.0.0.  But it's well worth trying fewer threads before paying for more RAM.
+
+#### Can more RAM help even if there's no spilling?
+
+Yes, if it saves you **re-reading the input data**.  I ran all 22 TPC-H queries at SF1,000 on three 64 vCPU machines.  The DuckDB database was about 305 GB.
+
+| Instance | GiB RAM | Wall time | Read from SSD |
+| :--- | ---: | ---: | ---: |
+| `c8id.16xlarge` | 128 | 137.0s | 2,156 GB |
+| `m8id.16xlarge` | 256 | 67.1s | 43 GB |
+| `r8id.16xlarge` | 512 | 65.4s | 0 GB |
+
+I used DuckDB 2.0.0 with 64 threads.  Wall time is the sum of the 22 query medians.  Disk reads are what I measured across all four timed runs of each query, excluding warm-ups.  The samples covered 91–96% of the timed intervals and I didn't see any temporary files.
+
+So the 256 GiB machine was almost as fast as the 512 GiB machine even though **the database wouldn't fit in RAM**.  A query may only need a subset of the columns.
+
+At the Spot prices I got, moving from 128 GiB to 256 GiB cost 36% more per hour but **a third less to run the 22 queries**.  I'd monitor disk reads as well as spilling, particularly if I'm repeatedly querying the same data.
+
+### Does it matter which CPUs DuckDB uses?
+
+Quite a lot.  I ran the same 22 TPC-H queries at SF100 on the same machine, with the same number of threads, and managed to make them take 31% longer just by changing which CPUs I used.
+
+It helps to understand the physical layout of the Intel `r8id.96xlarge`.
+
+- There are two processors (sockets), each with 96 physical cores.
+- Each socket is divided into three groups of 32 cores, each with its own local memory.  These groups are called NUMA nodes.
+- Each core can run two threads simultaneously (hyperthreading), giving me 2 × 3 × 32 × 2 = 384 vCPUs.
+
+I pinned each DuckDB thread to a particular vCPU.  For each configuration I timed all 22 queries five times with DuckDB 2.0.0 and took the median of the five totals.
+
+| Threads | Cores | NUMA nodes | Sockets | Wall time |
+| ---: | ---: | ---: | ---: | ---: |
+| 96 | 96 | 3 | 1 | **3.61s** |
+| 96 | 96 | 3 | 2 | 4.74s |
+| 192 | 96 | 3 | 1 | 4.27s |
+| 192 | 192 | 6 | 2 | 5.59s |
+| 384 | 192 | 6 | 2 | 6.69s |
+
+In the first two rows, all I did was move 32 of the 96 threads onto the other socket.  Keeping them on one socket was faster in all five runs.  **My best time was with just a quarter of the available vCPUs.**
+
+Why might this matter?  NUMA stands for *non-uniform memory access*.  A core can access all the RAM on the machine, but some of it is quicker to get at than the rest.
+
+In a separate experiment I joined 1bn rows to a lookup table of 100m rows, keeping the CPUs fixed on one NUMA node.  With the data in local RAM it took 2.36s.  Forcing DuckDB to use RAM on the other socket, it took between 3.38s and 4.61s depending on the node.  I don't know how much of the TPC-H slowdown this explains.
+
+**Setting `threads = 96` doesn't tell DuckDB which 96 CPUs to use.**  On Linux you can see which CPUs share a core, a socket or a NUMA node using `lscpu -e=CPU,CORE,SOCKET,NODE`.
+
+#### Should I use hyperthreading?
+
+There are two ways I can get from 32 to 64 threads on this machine.  I can use the second hardware thread on each of my 32 cores, or give DuckDB another 32 physical cores.
+
+I tried both on 1bn rows, keeping to the same two NUMA nodes on one socket.  The group by had 10m groups and the join was to a 10m row lookup table.
+
+| Threads | Cores | Group by | Join | Jaro–Winkler |
+| ---: | ---: | ---: | ---: | ---: |
+| 32 | 32 | 1,590ms | 1,395ms | 2,492ms |
+| 64 | 32 | 1,587ms | 1,338ms | 1,734ms |
+| 64 | 64 | 1,272ms | 735ms | 1,223ms |
+
+For the join, hyperthreading saved me 4% of the time.  Doubling the number of physical cores saved me 47%.  Conversely, for Jaro–Winkler I'd be quite pleased with the 30% saving from hyperthreading alone.
+
+On these Intel machines I'd try setting `threads` to half the vCPU count as well as the full number.  On the AMD and Graviton machines above I already get a physical core per vCPU.
+
+#### Why were 65 threads so much faster than 64?
+
+On the 384 vCPU machine, joining 256m sales to a customer table took **296ms at 64 threads and 222ms at 65 threads**.  That's quite some contribution from the 65th thread!
+
+It turned out that 65 was the point at which DuckDB 2.0.0 automatically started pinning its background threads to individual CPUs on this machine.
+
+I could get almost all the benefit at 64 threads by running `SET pin_threads = 'on'` (228ms).  Turning pinning off at 65 threads put the time back up to 283ms.
+
+I wouldn't turn this on indiscriminately.  In another test at 64 threads, pinning cut the time for a billion-row join from 1.89s to 1.39s, but increased the time for a simple `sum()` from 26ms to 69ms.
+
+### How much does the physical layout of the data matter?
+
+Would I be better off renting a bigger machine or sorting my data?
+
+I took a DuckDB table of 1bn purchases by 1m customers and calculated total spend per customer.  The table had just two columns, `customer` and `cents`.  I used DuckDB 2.0.0.
+
+| Machine | Original order | Sorted by customer |
+| :--- | ---: | ---: |
+| `r8id.16xlarge` (64 vCPUs) | 1,445ms | **157ms** |
+| `r8id.96xlarge` (384 vCPUs) | 571ms | 92ms |
+
+I used the fastest thread count I tested for each cell.  **The smaller machine on sorted data was over three times as fast as the larger machine on unsorted data.**  I saw a similar effect querying Parquet files (1,807ms vs 171ms on the smaller machine).
+
+Intuitively, if each customer's 1,000 purchases are next to one another, each thread has far fewer customers to keep track of.  As a sanity check I tried a simple `sum(cents)` without the `GROUP BY`.  On the smaller machine at 64 threads this took 21ms in either order.
+
+Of course, sorting takes time.  On the smaller machine, writing the DuckDB table in customer order took 4.59s vs 2.13s in the original order.  If I was going to write the table anyway, **two group by queries would just about pay for the sort**.  If I had to write a new copy I'd need about four.
+
+#### Can changing a single customer ID make a difference?
+
+Rather surprisingly, yes.
+
+On the 384 vCPU machine I joined 1bn purchases to 1m customers.  The smallest customer ID was zero.  I changed the largest ID from `1,048,576` to `1,048,577` in both tables.  The answer was identical.
+
+| Largest ID | 64 threads | 192 threads |
+| ---: | ---: | ---: |
+| 1,048,576 | **230ms** | 267ms |
+| 1,048,577 | 679ms | **305ms** |
+
+This one change nearly tripled the time at 64 threads and reversed my choice between 64 and 192.  It also took me just over the [maximum range of integer keys](https://github.com/duckdb/duckdb/blob/v2.0.0/src/execution/operator/join/perfect_hash_join_executor.cpp#L108-L128) for DuckDB 2.0.0's perfect hash join.  Both plans just said `HASH_JOIN`.
+
+Even the choice of data type can change the conclusion.  Joining 100m purchases to 1m customers at 32 threads took 36ms with consecutive integers and 195ms with the same IDs stored as eight-character strings.  Giving the string join 384 threads only got it down to 78ms.
+
+I'd be wary of choosing a machine using synthetic data in which I'd conveniently numbered all my customers from 1 to a million!
+
+### Can I split a query up and run the bits in parallel?
+
+Suppose I want to know who my ten biggest customers are.
+
+```sql
+SELECT customer, sum(cents) AS total
+FROM purchases
+GROUP BY customer
+ORDER BY total DESC, customer
+LIMIT 10
+```
+
+I used DuckDB 2.0.0 to write 1.15bn purchases by 12m customers to 24 Parquet files.  I tried two layouts.  In the first, every customer appeared in every file.  In the second, **all the purchases for any one customer were in the same file**.
+
+With the second layout I could give four files to each of six DuckDB processes.  Each process returned its top ten.  To get my answer I just had to sort 60 rows in Python using the same ordering and keep the first ten.
+
+Why does this work?  If you're eleventh on one process's list, there are already ten people ahead of you globally.  If I'd split the files by month, the biggest customer over the year might never have made the top ten in any month.
+
+I also tried doing the whole thing in SQL, combining the six sets of results using `UNION ALL` in a single DuckDB process.
+
+<TopCustomers client:visible />
+
+On the `r8id.96xlarge`, splitting the files by customer made little difference to the original query (1.71s vs 1.64s).  The `UNION ALL` query took 1.13s.  Six processes got the answer in 669ms, falling to **424ms** when I used `numactl` to give each process the CPUs of a separate NUMA node.
+
+Sorting by customer *within* each file helped even more.  The files shrank from 5.86 GB to 2.47 GB.  One process took 157ms and six took **52ms**.
+
+The 52ms includes combining the results.  I did give myself rather favourable conditions.  Every customer made exactly 96 purchases, so the work split evenly.  The processes were already running and warmed up.  Starting them took about 76ms and rewriting the files in sorted order took 3.98s.
+
+#### What if I have lots of independent queries?
+
+In a separate experiment with DuckDB 2.0.0 I repeatedly grouped 256m sales by customer for 30 seconds.  This time each process read the whole table and returned its own answer.
+
+| DuckDB processes | Median time per query | Queries per second |
+| :--- | ---: | ---: |
+| 1 × 128 threads | **0.36s** | 2.76 |
+| 12 × 16 threads | 1.30s | **9.11** |
+
+These were the best single and multi-process results I got on the 384 vCPU machine.  I gave each of the 12 processes its own 16 physical cores and local memory.
+
+I'd much rather have the first configuration if I was sitting at a keyboard waiting for the answer.  If I had a thousand jobs to run overnight, I'd take the second.
+
+### How much does the operating system matter?
+
+In a separate [Splink](https://github.com/moj-analytical-services/splink) experiment I ran the same record linkage job on Linux and Windows Server 2022 on `r8id.xlarge` instances.  I used four threads and included writing the results to Parquet.
+
+Windows took 57–68% longer across seven combinations of DuckDB version, Splink version and output method.  With a September development build of DuckDB 2.0 it took 33.2s vs 21.2s on Linux.  I only ran each combination once on each operating system.
+
+### How to nerf your results
+
+One fairly effective way of doing this is to pay for hundreds of vCPUs and then have them sit idle whilst you transfer data to and from S3.
+
+In [some earlier experiments with DuckDB 1.5.2](/optimising_duckdb_performance_large_ec2_instances/#s3-io), downloading 3.9 GiB using `aws s3 sync` took about 8s.  Enabling the AWS Common Runtime (CRT) transfer client cut this to about 1s.
+
+Writing 8.3 GiB of Parquet files directly from DuckDB to S3 took 8.53s.  Writing to the local SSD first and then running `aws s3 sync` took 15.79s with the default settings I used, but just **5.04s including the local write** with CRT enabled.
+
+I'd also check where DuckDB is writing its temporary files.  In the [171s example above](#how-much-does-spilling-to-disk-matter) the database was already on the local SSD.  All I changed to get this down to 39s was to move DuckDB's temporary directory off the 125 MiB/s gp3 root volume and onto that SSD.
+
+## When would I actually pay for the 384 vCPU machine?
+
+If a machine costs five times as much per hour and runs my query five times as fast, I'm quite happy to pay for it.
+
+I ran five queries on eight different Intel EC2 instance types using DuckDB 2.0.0.  On each machine I tried setting `threads` to half the vCPU count and to the full vCPU count.  So on the biggest machine I only tried 192 and 384 threads.
+
+To estimate the cost I multiplied the median time for a warm query (in hours) by the hourly rate.  I've used the Frankfurt Spot prices I saw at launch plus the cost of the root disk.  This assumes I keep the machine busy running one query after another.  For a one-off job I'd include the time getting the data in and out.
+
+<FieldGuide study="size" client:visible />
+
+Try selecting **Jaro–Winkler** and **1 billion** rows.  The 384 vCPU `r8id.96xlarge` cost about 5.5 times as much per hour as the 64 vCPU `c8id.16xlarge`.  I got my answer in 0.33s instead of 1.67s.  This cost me an extra **five cents per 1,000 queries** (\$0.65 vs \$0.60).
+
+Now select **Small join**.  Joining 1bn rows to a lookup table of 1,000 rows took 87ms on the smaller machine and 199ms on the larger one.  I paid more and waited longer.
+
+At 10m rows the smallest machine I tried (16 vCPUs) was cheapest per query in four of the five cases.  At 1bn rows the 64 vCPU `c8id.16xlarge` was cheapest in all five.
+
+One final complication.  **I can't simulate a 192 vCPU machine by setting `threads = 192` on a 384 vCPU machine.**  At 192 threads with DuckDB 2.0.0, all 22 TPC-H queries at SF1,000 took 36.0s on the `r8id.48xlarge` and 49.1s on the `r8id.96xlarge`.  Even the best fixed thread count I tried on the bigger machine (128) took 48.3s.
+
+**How would I go about choosing a machine for my own workload?**
+
+- For a billion rows or more I'd start with the [64 vCPU AMD or Graviton machine](#how-much-does-cpu-type-matter) and time a few representative queries at 32 and 64 threads on the full dataset.
+- If I'm spilling to disk I'd try fewer threads, then a machine with more RAM at the same vCPU count.  If I keep reading the same data from disk I'd also try more RAM.
+- If doubling the threads nearly halves the time, I'd try the next size up.  If it makes very little difference, I'd try the next size down, checking I still have enough RAM.  In either case I'd time the job on the actual instance I'm thinking of renting.
 
 ## Detailed results and research dataset
 
-
-
-You can use the following interactive graphics to explore my resulst further.  Alternatively I have shared a CC BY 4.0 research ready dataset if you wish to perform further analysis - see [here](https://github.com/RobinL/duckdb-ec2-scaling-benchmarks).
-
+You can explore the individual queries below.  Select a cell to see the timings for each pass, or download the underlying data as a CSV.
 
 <QueryScaling study="synthetic" title="15 synthetic queries" followups client:visible />
 
+Two things to look out for in the TPC-H results below with DuckDB 2.0.1.
+
+- At **SF 1,000** try switching between **CPUs used** and **Time (s)** for Q17.  At 384 threads I was keeping an average of 331 CPUs busy.  It took 2.68s.  At 64 threads it took 2.07s.  I'd have been very misled by a graph of CPU utilisation!
+- At **SF 10,000** (60bn line items), doubling the threads from 192 to 384 saved about 38s across all 22 queries.  **Q18 alone accounted for 32.5s of the saving.**  At this scale I only timed each query twice.
+
 <QueryScaling study="tpch" title="22 TPC-H queries" followups client:visible />
 
-
-
-
-
-
+I've put the [research dataset on GitHub](https://github.com/RobinL/duckdb-ec2-scaling-benchmarks).  It's a single Parquet file containing the individual timings, SQL, machine and DuckDB settings, and, where available, query plans and profiles.  The data are licensed under CC BY 4.0.
 
 [^1]: Funded using credits granted to [Splink](https://github.com/moj-analytical-services/splink) via the [AWS Open Source Credits Program](https://aws.amazon.com/blogs/opensource/aws-promotional-credits-open-source-projects/); AWS had no other involvement in this work.
 [^2]: AWS themselves appear to have come to similar conclusions: In Athena (their ‘DuckDB queries as a service’ offering), they scale by adding workers with just 16 vCPUs and 64 GB of RAM each.
