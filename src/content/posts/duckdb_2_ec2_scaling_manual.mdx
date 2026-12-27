@@ -241,9 +241,9 @@ There's already [a DuckDB issue about slow queries in Python on Windows](https:/
 
 ### Should I query Parquet directly or load it into DuckDB first?
 
-#### How much faster are DuckDB tables?
+The benchmarks show that queries run faster on data in a DuckDB database file than directly from parquet.  But if the data is in parquet it's quicker to query it directly rather than import it into a DuckDB database and then query it.
 
-I ran a report consisting of four queries on 1.6bn sales.  **All four ran faster on DuckDB tables.**  The biggest speed-up was on the date filter, but the join saved me the most time.
+I ran four queries on a 1.6bn row sales table:
 
 | Query | Parquet | DuckDB table | Speed-up |
 | :--- | ---: | ---: | ---: |
@@ -254,9 +254,7 @@ I ran a report consisting of four queries on 1.6bn sales.  **All four ran faster
 
 <div class="table-note">Median wall time over 49 repeats after the first run, using the four sales columns needed for the report. Both formats were on the same EBS volume.</div>
 
-#### Is it worth importing the data?
-
-**For a one-off analysis I'd query the Parquet files directly.**  I could run the whole report ten times in the 39 seconds it took just to load the columns I needed into DuckDB.
+But further tests show it isn't worth importing the data unless you are going to run large numbers of queries:
 
 | Total wall time including import | 1 report | 10 reports | 50 reports |
 | :--- | ---: | ---: | ---: |
@@ -265,10 +263,6 @@ I ran a report consisting of four queries on 1.6bn sales.  **All four ran faster
 | Import all 11 sales columns | 75.2s | 88.6s | 147.9s |
 
 <div class="table-note">DuckDB 2.0.1 · 64 threads on an <code>m8a.16xlarge</code> · ZSTD-compressed Parquet on EBS gp3 (1,000 MiB/s). Each test started with uncached files and ran 50 reports in one session. Both imports included the customers table. <a href={parquetReportsUrl} download="parquet-reports.csv">Download all 50 timings (CSV)</a>.</div>
-
-After the first run, the median time per report was 2.74s on Parquet and 1.48s on either DuckDB table.  **Importing just the columns I needed paid for itself on the 22nd run.**  Importing everything took about 50 runs to break even.
-
-If you have to reload the data every night, it's how much time you save on queries *each day* that matters.
 
 ### Should I query S3 directly or download the data first?
 
