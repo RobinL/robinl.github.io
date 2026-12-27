@@ -150,7 +150,7 @@ Scaling efficiency is generally substantially higher on bigger datasets.
 
 On small datasets, increasing threads beyond 32 often increases wall time.
 
-The results are sensitive to the type of query.  Grouping by 1m distinct products scales well, especially on large datasets.  Conversely, a simple `sum()` never scales beyond 64 threads irrespective of data volume.
+The results are sensitive to the type of query.  Grouping by 1m distinct products scales well, especially on large datasets.  A simple `sum()` showed little benefit beyond 64 threads, even at 16 billion rows.
 
 You can explore this further in the following interactive table:
 
@@ -285,7 +285,7 @@ On Linux you can see which CPUs share a core, a socket or a NUMA node using `lsc
 
 ### Should I use hyperthreading?
 
-On the Intel machine, hyperthreading means there are two vCPUs per physical core.  One of the strongest results was that hyperthreading offered little advantage.
+On the Intel machine, hyperthreading means there are two vCPUs per physical core.  One of the most striking results was that hyperthreading offered little advantage except for the Jaro–Winkler test (repeated independent CPU-intensive calculations).
 
 I tested this directly.  There are two ways to get from 32 to 64 threads on this machine.  I can use the second hardware thread on each of my 32 cores, or give DuckDB another 32 physical cores.
 
@@ -376,7 +376,9 @@ But further tests show it isn't worth importing the data unless you are going to
 
 <div class="table-note">DuckDB 2.0.1 · 64 threads on an <code>m8a.16xlarge</code> · ZSTD-compressed Parquet on EBS gp3 (1,000 MiB/s). Each test started with uncached files and ran 50 reports in one session. Both imports included the customers table. <a href={parquetReportsUrl} download="parquet-reports.csv">Download all 50 timings (CSV)</a>.</div>
 
-### Should I query S3 directly or download the data first?
+<div id="should-i-query-s3-directly-or-download-the-data-first"></div>
+
+### How does file format affect query performance on S3?
 
 Splitting the data across multiple Parquet files appeared to improve performance when querying S3 directly from a cold start. However, once DuckDB had cached the data it needed, the advantage of DuckDB's native storage format became apparent.
 
