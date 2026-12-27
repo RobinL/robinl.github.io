@@ -60,6 +60,16 @@ import TopCustomers from './duckdb_2_ec2_scaling/TopCustomers.jsx';
     border-left: 1px solid var(--soft-line);
     padding-left: 0.85rem;
   }
+  .prose .table-note {
+    margin: -0.4rem 0 1.25rem;
+    font: 12px/1.5 system-ui, sans-serif;
+    color: #405973;
+  }
+  .prose .table-note p {
+    margin: 0;
+    font: inherit;
+    color: inherit;
+  }
 `}</style>
 
 # What size EC2 machine should I use for DuckDB?
@@ -109,6 +119,8 @@ The this post contains detailed benchmarking results and a research-ready datase
 
 - AMD and Gravitron are both faster and substantially cheaper than Intel.
 
+- Windows is much slower than Linux on the same hardware.
+
 The following representative example - showing stats for running the same queries at different scale - tries to capture some of these key findings:
 
 
@@ -157,8 +169,6 @@ When DuckDB runs out of memory it spills intermediate results to disk.  This can
 
 Two factors seem most important in determining the extent of the slowdown: how much data is spilled, and to what type of storage:
 
-In each test I used 8 vCPUs to group 200m transactions by customer, calculating 12 aggregates for each of 100m customers.
-
 | Temp storage | RAM (GiB) | Spilled (GB) | Avg CPUs used | Wall time |
 | :--- | ---: | ---: | ---: | ---: |
 | EBS gp3 | 16 | 11.5 | 0.7 | 171.0s |
@@ -166,13 +176,15 @@ In each test I used 8 vCPUs to group 200m transactions by customer, calculating 
 | Local NVMe | 32 | 4.1 | 6.0 | 17.8s |
 | Local NVMe | 64 | 0 | 7.7 | 11.8s |
 
+<div class="table-note">DuckDB 2.0.1 on 8 vCPUs (<code>c8id.2xlarge</code>, <code>m8id.2xlarge</code>, <code>r8id.2xlarge</code>) · Grouping 200m transactions across 100m distinct customers with 12 aggregates per customer (5.38 GB native DuckDB database on local NVMe SSD). Both 16 GiB rows ran on <code>c8id.2xlarge</code>, differing only in whether DuckDB’s temporary directory was on the 125 MiB/s EBS <code>gp3</code> root volume or the local NVMe SSD. Avg CPUs used is total CPU time divided by wall time.</div>
+
 It's difficult to predict in advance whether queries will spill to disk, but `system.total_bytes_spilled` is reported by `EXPLAIN (ANALYZE, FORMAT JSON)`.  In general, I recommend monitoring jobs for spill and increasing RAM to try to prevent it.
 
 
 
 ### How much does CPU type matter?
 
-I ran the same 37 queries on three machines, each with 64 vCPUs and 256 GiB of RAM.  **The AMD machine took 45% less time than Intel and 22% less than Graviton.**
+Holding vCPUs and RAM fixed, AMD was the fastest machine type, and Graviton4 was the cheapest.  Intel was both slower and more expensive:
 
 | | AMD | Graviton4 | Intel |
 | :--- | ---: | ---: | ---: |
@@ -184,11 +196,7 @@ I ran the same 37 queries on three machines, each with 64 vCPUs and 256 GiB of R
 | On-Demand cost per 1,000 runs | **\$32.09** | \$39.22 | \$62.74 |
 | Spot cost per 1,000 runs | \$13.86 | **\$10.07** | \$24.95 |
 
-I used DuckDB 2.0.1 with 64 threads, took the median of four warm timings for each query and added them up.  Costs are estimates for running all 37 queries 1,000 times at the Frankfurt prices I saw, excluding setup and storage.
-
-One reason the vCPU count can be misleading is hyperthreading.  On the Intel machine, two vCPUs share a physical core.  On these AMD and Graviton machines, each vCPU gets a whole core.
-
-None of these queries spilled to disk.  The AMD machine used EBS, whereas the Graviton and Intel machines had local NVMe drives.  If you expect to spill, that [difference in storage](#how-much-does-spilling-to-disk-matter) could change which machine you'd pick.
+One reason the vCPU count can be misleading is hyperthreading.  On the Intel machine, two vCPUs share a physical core.  On these AMD and Graviton machines, there is one physical core per vCPU.
 
 #### What if we hold the number of physical cores constant?
 
@@ -202,16 +210,9 @@ I also tested three larger machines, each with 192 physical cores.  You can comp
 
 <CpuTypeExample client:visible />
 
-### How much does duckdb version matter?
+### How much does DuckDB version matter?
 
-A great deal. Moving from DuckDB 1.5.6 to 2.0.0 — and on to the 2.1 development build — delivered large speedups across almost every workload, especially at high thread counts.
-
-- **Upgrading from 1.5.6 to 2.0.0/2.0.1 cut TPC-H SF1,000 runtime nearly in half.** Across all 22 queries on `r8id.96xlarge`, total wall time at 128 threads dropped from 91.2s in 1.5.6 to 48.3s in 2.0.0 and 47.6s in 2.0.1.
-- **2.0.1 brought small, steady gains over 2.0.0 — with bigger wins on heavy aggregations.** On 16bn rows at 192 threads, grouping by 20m customers fell from 36.9s in 2.0.0 to 22.7s in 2.0.1, and windowing over 1m accounts fell from 143.9s to 123.4s.
-- **The 2.1 development build is another big leap — particularly at 128–192 threads.** On TPC-H SF1,000 it reached 25.5s at 192 threads (~3.4× faster than 1.5.6 and ~1.9× faster than 2.0.1), and on 16bn-row `GROUP BY` over 20m customers it reached 11.9s at 128 threads (87% scaling efficiency vs 40% in 2.0.1).
-- **The headline rule still holds.** Newer versions push out the knee of the scaling curve — making 128 and 192 threads genuinely worthwhile on large datasets — but going past 192 threads still brings diminishing or negative returns.
-
-You can compare all four builds across thread counts and workloads below:
+DuckDB performance has showed big improvements in scaling efficiency on high vCPU count machines between version 1.5.6, and the latest 2.1 release candidate.  The 2.1 prerelease (2.1 dev) shows some indication of much better scaling efficiency between 64 and 128 threads - meaning that in future a default recommendation of 128 threads on large workloads may be justified.
 
 <VersionExample client:visible />
 
