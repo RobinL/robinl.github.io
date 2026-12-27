@@ -1,6 +1,6 @@
 ---
-title: "How well does DuckDB 2.0 scale on large EC2 instances?"
-description: "How to choose an EC2 instance for DuckDB, based on thousands of benchmarks with up to 60 billion rows"
+title: "What size EC2 machine should I use for DuckDB?"
+description: "How to choose an EC2 instance for DuckDB 2.0, based on thousands of benchmarks with up to 60 billion rows"
 postDate: "2026-12-19"
 latestUpdate: "2026-12-27"
 category: "data"
@@ -110,7 +110,9 @@ I spent over $500 running thousands of benchmarks on a variety of EC2 machines t
 
 Additional cores often save little time and can even increase runtime. Additional RAM can make a dramatic difference if it prevents spilling to disk, and also helps DuckDB to keep frequently accessed data in memory.
 
-Here’s what else I learnt from the benchmarks.
+If the `m8a.16xlarge` spills to disk, I'd next try a `r8a.16xlarge` (64 vCPUs and 512 GiB of RAM) and then an `r8a.48xlarge` (192 vCPUs and 1,536 GiB of RAM), testing this at 64, 128, and 192 threads.
+
+Further summary findings are as follows:
 
 - Parallelising calculations comes at a cost. Using more threads generally increases <DefinitionToolTip term="total_cpu_time" text="total CPU time" /> and can substantially increase memory requirements, even when it reduces wall time.
 
@@ -124,7 +126,7 @@ Here’s what else I learnt from the benchmarks.
 
 - Windows is substantially slower than Linux on the same hardware.
 
-The following example illustrates the problem. Running the same queries with 384 threads took longer than running them with 32 threads, despite using six times as much CPU time.
+The following example illustrates some of these tradeoffs. Running the same queries with 384 threads took longer than running them with 32 threads, despite using six times as much CPU time.
 
 
 
