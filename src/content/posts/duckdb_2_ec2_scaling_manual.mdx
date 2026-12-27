@@ -120,9 +120,9 @@ Further summary findings are as follows:
 
 - When queries spill to disk, adding RAM can make a much bigger difference than adding CPU cores.
 
-- Of the three 64-vCPU machines I compared, AMD was fastest and cheapest On-Demand. Graviton4 was cheapest on Spot.  Intel was a lot more expensive.
+- Of the three machines I compared with 64 vCPUs and 256 GiB of RAM, AMD was fastest and cost least per run at On-Demand prices. Graviton4 was cheapest on Spot.  Intel was a lot more expensive.
 
-- Windows is substantially slower than Linux on the same hardware.
+- Windows was substantially slower than Linux on the same EC2 instance types, particularly when running DuckDB from Python.
 
 The following example illustrates some of these tradeoffs. Running the same queries with 384 threads took longer than running them with 32 threads, despite using six times as much CPU time.
 
@@ -168,7 +168,7 @@ This is shown in the following table:
 
 ### How much does spilling to disk matter?
 
-When DuckDB runs out of memory it spills intermediate results to disk.  This can dramatically slow down your workload, and is often a more important factor than the number of CPU cores available.
+When intermediate results no longer fit in memory, DuckDB can spill them to disk.  This can dramatically slow down your workload, and is often a more important factor than the number of CPU cores available.
 
 Two factors seem most important in determining the extent of the slowdown: how much data is spilled, and to what type of storage:
 
@@ -181,7 +181,7 @@ Two factors seem most important in determining the extent of the slowdown: how m
 
 <div class="table-note">DuckDB 2.0.1 on 8 vCPUs (<code>c8id.2xlarge</code>, <code>m8id.2xlarge</code>, <code>r8id.2xlarge</code>) · Grouping 200m transactions across 100m distinct customers with 12 aggregates per customer (5.38 GB native DuckDB database on local NVMe SSD). Both 16 GiB rows ran on <code>c8id.2xlarge</code>, differing only in whether DuckDB’s temporary directory was on the 125 MiB/s EBS <code>gp3</code> root volume or the local NVMe SSD. Avg CPUs used is total CPU time divided by wall time.</div>
 
-It's difficult to predict in advance whether queries will spill to disk, but `system.total_bytes_spilled` is reported by `EXPLAIN (ANALYZE, FORMAT JSON)`.  In general, I recommend monitoring jobs for spill and increasing RAM to try to prevent it.
+It's difficult to predict in advance whether queries will spill to disk. I measured the amounts above in separate runs using `EXPLAIN (ANALYZE, FORMAT JSON)`, which reports `system.total_bytes_spilled` in DuckDB 2.0.1.
 
 
 
@@ -217,7 +217,7 @@ I also tested three larger machines, each with 192 physical cores.  You can comp
 
 ### How much does DuckDB version matter?
 
-On the 384-vCPU machine, I saw a substantial improvement in scaling efficiency between DuckDB 1.5.6 and a development version of DuckDB 2.1. The gains from going from 64 to 128 threads were particularly encouraging. If they carry through to the final release, 128 threads may be a better starting point for large workloads.
+On the 384-vCPU machine, I saw a substantial improvement in scaling efficiency for the larger TPC-H datasets between DuckDB 1.5.6 and a development version of DuckDB 2.1. The gains from doubling the thread count from 64 to 128 were particularly encouraging. If they carry through to the final release, 128 threads may be a better starting point for large workloads.
 
 <VersionExample client:visible />
 
@@ -225,7 +225,7 @@ On the 384-vCPU machine, I saw a substantial improvement in scaling efficiency b
 
 ### How much does operating system matter?
 
-Windows performs substantially worse than Linux - running 22 TPC-H queries Windows took 44% longer at SF 10 and 2.4 times as long at SF 100.
+Running the 22 TPC-H queries from the command line took 44% longer on Windows than on Linux at SF 10 and 2.4 times as long at SF 100.
 
 I then tried running the same SQL from Python.  On Linux it made almost no difference.  On Windows the time at SF 100 went from 8s to 72s.
 
@@ -244,7 +244,7 @@ There's already [a DuckDB issue about slow queries in Python on Windows](https:/
 
 ### Sometimes, reducing threads may avoid spill-to-disk
 
-Higher thread counts can cause greater memory usage, resulting in spill to disk.  Since spill to disk causes dramatic slowdowns, you can sometimes improve speed by reducing threads e.g. using `SET threads = 64`.
+Using fewer threads can reduce memory usage and sometimes avoid spilling to disk. Try a lower thread count (e.g. `SET threads = 64`) and compare wall times. A query can spill less and still take longer.
 
 ### More RAM can help even if there's no spilling
 
@@ -256,7 +256,7 @@ More RAM can avoid re-reading the input data.  For example, I ran all 22 TPC-H q
 | `m8id.16xlarge` | 256 | 67.1s | 43 GB |
 | `r8id.16xlarge` | 512 | 65.4s | 0 GB |
 
-<div class="table-note">DuckDB 2.0.0 · 64 threads · All 22 TPC-H SF 1,000 queries on local NVMe SSDs (~305 GB database). SSD reads cover four timed executions per query.</div>
+<div class="table-note">DuckDB 2.0.0 · 64 threads · All 22 TPC-H SF 1,000 queries on local NVMe SSDs (~305 GB database). Wall time is the sum of the query medians. SSD reads are estimated from device samples across all four timed executions per query.</div>
 
 
 
@@ -270,7 +270,7 @@ It helps to understand the physical layout of the Intel `r8id.96xlarge`.
 - Each socket is divided into three groups of 32 cores, each with its own local memory.  These groups are called NUMA nodes.
 - Each core can run two threads simultaneously (hyperthreading), giving me 2 × 3 × 32 × 2 = 384 vCPUs.
 
-I pinned each DuckDB thread to a particular vCPU.  For each configuration I timed all 22 queries five times with DuckDB 2.0.0 and took the median of the five totals.
+I pinned each DuckDB thread to a particular vCPU.  For each configuration I ran the 22 TPC-H queries at SF 100 five times with DuckDB 2.0.0 and took the median of the five totals.
 
 | Threads | Cores | NUMA nodes | Sockets | Wall time |
 | ---: | ---: | ---: | ---: | ---: |
@@ -289,7 +289,7 @@ On Linux you can see which CPUs share a core, a socket or a NUMA node using `lsc
 
 ### Should I use hyperthreading?
 
-On the Intel machine, hyperthreading means there are two vCPUs per physical core.  One of the most striking results was that hyperthreading offered little advantage except for the Jaro–Winkler test (repeated independent CPU-intensive calculations).
+On the Intel machine, hyperthreading means there are two vCPUs per physical core.  Of the three queries below, only Jaro–Winkler (repeated independent CPU-intensive calculations) benefited substantially from hyperthreading.
 
 I tested this directly.  There are two ways to get from 32 to 64 threads on this machine.  I can use the second hardware thread on each of my 32 cores, or give DuckDB another 32 physical cores.
 
@@ -307,7 +307,7 @@ On the 384-vCPU machine, joining 256m sales to a customer table took 296ms at 64
 
 It turned out that 65 was the point at which DuckDB 2.0.0 automatically started pinning its background threads to individual CPUs on this machine.
 
-I could get almost all the benefit at 64 threads by running `SET pin_threads = 'on'` (228ms).  Turning pinning off at 65 threads put the time back up to 283ms.
+I could get almost all the benefit at 64 threads by setting `pin_threads = 'on'` when opening the database (228ms).  Turning pinning off at 65 threads put the time back up to 283ms.
 
 
 
@@ -324,7 +324,7 @@ In a test grouping 1bn purchases by 1m customers, sorting made a 64-vCPU machine
 
 <div class="table-note">DuckDB 2.0.0 · Total spend per customer on a two-column native DuckDB table (<code>customer</code>, <code>cents</code>; 1bn rows, 1m customers), using the fastest tested thread count per cell. Parquet files showed a similar speedup (1,807ms vs 171ms on 64 vCPUs).</div>
 
-Sorting adds an upfront write cost (4.59s vs 2.13s on 64 vCPUs), so it mainly pays off when you query the same dataset more than a few times (and only helps queries that use that ordering, not an ungrouped `sum()`).
+On the 64-vCPU machine, writing the table in customer order took 4.59s instead of 2.13s. At these timings, two runs of the group by would cover the extra write time. Sorting made almost no difference to a simple `sum()` on this machine.
 
 ### The values in your dataset can matter in surprising ways
 
@@ -343,7 +343,7 @@ The explanation is that this change took me just over the [maximum range of inte
 
 Because a single DuckDB process hits diminishing returns at high thread counts and pays coordination overhead across NUMA nodes, splitting a workload across several smaller DuckDB processes yourself can be much faster than letting one DuckDB instance use the whole machine.
 
-For example, to find the top 10 customers by total spend across 1.15bn purchases (12m customers) stored in 24 customer-partitioned Parquet files, running six separate DuckDB processes over 4 files each and combining their top-10 results was nearly **4× faster** than running one DuckDB process over all 24 files:
+For example, to find the top 10 customers by total spend across 1.15bn purchases (12m customers) stored in 24 customer-partitioned Parquet files, running six separate DuckDB processes over 4 files each and combining their top-10 results was nearly 4× faster than running a single `GROUP BY` over all 24 files in one DuckDB process:
 
 | Approach | Processes × threads | Wall time |
 | :--- | ---: | ---: |
@@ -357,7 +357,7 @@ For example, to find the top 10 customers by total spend across 1.15bn purchases
 
 ### Should I query Parquet directly or load it into DuckDB first?
 
-The benchmarks show that queries run faster on data in a DuckDB database file than directly from Parquet.  But if the data is in Parquet, it's quicker to query it directly rather than import it into a DuckDB database and then query it.
+All four queries below ran faster on a DuckDB table than directly from Parquet. But for a one-off report, querying the Parquet files directly was quicker once I included the time taken to import them.
 
 These queries were run on a 1.6bn row sales table:
 
@@ -370,7 +370,7 @@ These queries were run on a 1.6bn row sales table:
 
 <div class="table-note">Median wall time over 49 repeats after the first run, using the four sales columns needed for the report. Both formats were on the same EBS volume.</div>
 
-But further tests show it isn't worth importing the data unless you are going to run large numbers of queries:
+When I imported just the sales columns I needed, it took 22 runs of the four-query report to recover the import time.
 
 | Total wall time including import | 1 report | 10 reports | 50 reports |
 | :--- | ---: | ---: | ---: |
@@ -392,7 +392,7 @@ Splitting the data across multiple Parquet files appeared to improve performance
 | First query | 2.19s | 1.34s | **0.94s** |
 | Subsequent identical query | **13ms** | 281ms | 138ms |
 
-<div class="table-note">DuckDB 2.0.1 · 64 threads on an <code>m8a.16xlarge</code> in the same region as S3 · 1.6bn-row sales table (~39 GB stored), querying count and total sales in Q4 2025. First query includes session setup; full download used <code>aws s3 sync</code> with <a href="#make-sure-you-optimise-s3-transfer-before-optimising-duckdb">CRT enabled</a>.</div>
+<div class="table-note">DuckDB 2.0.1 · 64 threads on an <code>m8a.16xlarge</code> in the same region as S3 · Count and total sales in Q4 2025. The first query includes attaching the database or creating Parquet views. The first query and download times are means over two passes. Repeat times are medians over eight calls. The full download included both sales (1.6bn rows) and customers (~39 GB combined) using <code>aws s3 sync</code> with <a href="#make-sure-you-optimise-s3-transfer-before-optimising-duckdb">CRT enabled</a>.</div>
 
 ### Make sure you optimise S3 transfer before optimising DuckDB
 
