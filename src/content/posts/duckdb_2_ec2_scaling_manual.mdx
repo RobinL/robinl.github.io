@@ -23,7 +23,9 @@ import VersionExample from './duckdb_2_ec2_scaling/VersionExample.jsx';
 
 I spent >$500[^1] running thousands of benchmarks on EC2 machines of different sizes with different versions of DuckDB (up to v2.0.1) and datasets varying from a few million rows to 60 billion rows.
 
-**For crunching a billion or more rows of data, a good default machine configuration for DuckDB is 64 vCPUs and 256 GiB of RAM (e.g. an `m8id.16xlarge`)**.  Additional cores often save little time, and can even increase runtime.[^2]  Spill to disk can be very costly, so larger machines can be valuable for their higher memory even where the vCPUs are not helpful.
+**For crunching a billion or more rows of data in DuckDB, I'd start with an AMD `m8a.16xlarge` (64 vCPUs and 256 GiB of RAM).**  It was [fastest on 35 of 37 queries](#how-much-does-cpu-type-matter) and had the lowest total compute cost On-Demand.  If you can run on Arm, Graviton (`m8gd.16xlarge`) was better value at the Spot prices I saw.
+
+Additional cores often save little time, and can even increase runtime.[^2]  If your queries [spill to disk](#how-much-does-spilling-to-disk-matter), it can be worth paying for a larger machine just for the extra RAM.
 
 The benchmarking results are quite nuanced - the following bullets try to capture the intuition to help you build a mental model of what to expect on different machines.
 
@@ -36,7 +38,7 @@ The benchmarking results are quite nuanced - the following bullets try to captur
 - RAM is in many ways more inportant than CPU count. Spilling to disk can cause dramatic slowdowns, and higher thread counts can itself cause higher memory requirements.
 
 
-To illustrate, the following table shows total wall time, total CPU time, speed-up, and scaling efficiency across all 22 TPC-H queries at SF100 (~600m `lineitem` rows).
+To illustrate how performance changes with thread count, here's how two Intel machines ran all 22 TPC-H queries at SF100 (~600m `lineitem` rows).
 
 <RepresentativeExample />
 
@@ -95,22 +97,33 @@ It's difficult to predict in advance whether queries will spill to disk, but `sy
 
 ### How much does CPU type matter?
 
-We tested acroos several 8th-gen CPU families: AMD (`r8a`), AWS Graviton4 (`r8g`), and Intel (`r8id`).
+I ran the same 37 queries on three machines, each with 64 vCPUs and 256 GiB of RAM.  **The AMD machine took 45% less time than Intel and 22% less than Graviton.**
 
-The main finding is that Intel is both slower and more expensive than AMD and Graviton.
+| | AMD | Graviton4 | Intel |
+| :--- | ---: | ---: | ---: |
+| Instance | `m8a.16xlarge` | `m8gd.16xlarge` | `m8id.16xlarge` |
+| Physical cores | 64 | 64 | 32 |
+| 22 TPC-H queries (SF100) | **3.29s** | 4.35s | 5.26s |
+| 15 synthetic queries (1.6bn rows) | **21.47s** | 27.44s | 39.67s |
+| Total wall time | **24.76s** | 31.78s | 44.93s |
+| On-Demand cost per 1,000 runs | **\$32.09** | \$39.22 | \$62.74 |
+| Spot cost per 1,000 runs | \$13.86 | **\$10.07** | \$24.95 |
 
-The biggest factor is that AMD and Graviton4 give you one physical core per vCPU, whereas Intel uses hyperthreading, meaing 1 physical core corresponds to 2vCPUs.  Hyperthreading offers little perforance advantage on DuckDB workloads, and hence Intel is much mor expensive.
+I used DuckDB 2.0.1 with 64 threads, took the median of four warm timings for each query and added them up.  Costs are estimates for running all 37 queries 1,000 times at the Frankfurt prices I saw, excluding setup and storage.
+
+One reason the vCPU count can be misleading is hyperthreading.  On the Intel machine, two vCPUs share a physical core.  On these AMD and Graviton machines, each vCPU gets a whole core.
+
+None of these queries spilled to disk.  The AMD machine used EBS, whereas the Graviton and Intel machines had local NVMe drives.  If you expect to spill, that [difference in storage](#how-much-does-spilling-to-disk-matter) could change which machine you'd pick.
+
+#### What if we hold the number of physical cores constant?
+
+I also tested three larger machines, each with 192 physical cores.  You can compare wall time and cost at different thread counts below.
 
 | Instance | CPU | vCPUs | Physical cores | Sockets | NUMA nodes | RAM | On-Demand (`eu-central-1`) | Spot (`eu-central-1`) |
 | :--- | :--- | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
 | `r8a.48xlarge` | AMD EPYC 9R45 | 192 | 192 | 2 | 2 | 1,536 GiB | $18.50/hr | ~$7.83/hr |
 | `r8g.48xlarge` | AWS Graviton4 | 192 | 192 | 2 | 2 | 1,536 GiB | $13.64/hr | ~$4.68/hr |
 | `r8id.96xlarge` | Intel Xeon 6975P-C | 384 | 192 | 2 | 6 | 3,072 GiB | $38.37/hr | ~$11.20/hr |
-
-
-
-
-
 
 <CpuTypeExample client:visible />
 
