@@ -426,6 +426,6 @@ Two things to look out for in the TPC-H results below with DuckDB 2.0.1.
 
 I've put the [research dataset on GitHub](https://github.com/RobinL/duckdb-ec2-scaling-benchmarks).  The [benchmark methodology](https://github.com/RobinL/duckdb-ec2-scaling-benchmarks#methodology) explains how I timed the queries and why I used both TPC-H and a custom dataset.
 
-The results are in a single Parquet file containing the individual timings, SQL, machine and DuckDB settings, and, where available, query plans and profiles.  The data are licensed under CC BY 4.0.  The separate Windows comparisons aren't in this extract.
+The results are in a single Parquet file containing the individual timings, SQL, machine and DuckDB settings, and, where available, query plans and profiles.  The data are licensed under CC BY 4.0.
 
 [^1]: AWS themselves appear to have come to similar conclusions: In Athena (their ‘DuckDB queries as a service’ offering), they scale by adding workers with just 16 vCPUs and 64 GB of RAM each.
