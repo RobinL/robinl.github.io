@@ -290,22 +290,20 @@ I could get almost all the benefit at 64 threads by running `SET pin_threads = '
 
 
 
-### How much does the physical layout of the data matter?
+### Sorting data by your grouping key can beat renting a bigger machine
 
-Would I be better off renting a bigger machine or sorting my data?
+If you repeatedly group or aggregate by a particular column, sorting the data by that column can make DuckDB radically faster — because each thread has far fewer distinct groups to track at once.
 
-I took a DuckDB table of 1bn purchases by 1m customers and calculated total spend per customer.  The table had just two columns, `customer` and `cents`.  I used DuckDB 2.0.0.
+In a test grouping 1bn purchases by 1m customers, sorting made a 64 vCPU machine over 9× faster — and more than 3× faster than a 384 vCPU machine on unsorted data:
 
 | Machine | Original order | Sorted by customer |
 | :--- | ---: | ---: |
 | `r8id.16xlarge` (64 vCPUs) | 1,445ms | **157ms** |
 | `r8id.96xlarge` (384 vCPUs) | 571ms | 92ms |
 
-I used the fastest thread count I tested for each cell.  **The smaller machine on sorted data was over three times as fast as the larger machine on unsorted data.**  I saw a similar effect querying Parquet files (1,807ms vs 171ms on the smaller machine).
+<div class="table-note">DuckDB 2.0.0 · Total spend per customer on a two-column native DuckDB table (<code>customer</code>, <code>cents</code>; 1bn rows, 1m customers), using the fastest tested thread count per cell. Parquet files showed a similar speedup (1,807ms vs 171ms on 64 vCPUs).</div>
 
-Intuitively, if each customer's 1,000 purchases are next to one another, each thread has far fewer customers to keep track of.  As a sanity check I tried a simple `sum(cents)` without the `GROUP BY`.  On the smaller machine at 64 threads this took 21ms in either order.
-
-Of course, sorting takes time.  On the smaller machine, writing the DuckDB table in customer order took 4.59s vs 2.13s in the original order.  If I was going to write the table anyway, **two group by queries would just about pay for the sort**.  If I had to write a new copy I'd need about four.
+Sorting adds an upfront write cost (4.59s vs 2.13s on 64 vCPUs), so it mainly pays off when you query the same dataset more than a few times (and only helps queries that use that ordering, not an ungrouped `sum()`).
 
 #### Can changing a single customer ID make a difference?
 
