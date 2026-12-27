@@ -8,7 +8,6 @@ codeUrl: "https://github.com/RobinL/robinl.github.io/blob/dev/src/content/posts/
 pageWidth: "prose"
 ---
 
-import Subtitle from '../../components/probabilistic/Subtitle.jsx';
 import DefinitionToolTip from '../../components/probabilistic/DefinitionToolTip.jsx';
 import QueryScaling from './duckdb_2_ec2_scaling/QueryScaling.jsx';
 import parquetReportsUrl from './duckdb_2_ec2_scaling/parquet-reports.csv?url';
@@ -17,7 +16,6 @@ import DataVolumeExample from './duckdb_2_ec2_scaling/DataVolumeExample.jsx';
 import QueryTypeExample from './duckdb_2_ec2_scaling/QueryTypeExample.jsx';
 import CpuTypeExample from './duckdb_2_ec2_scaling/CpuTypeExample.jsx';
 import VersionExample from './duckdb_2_ec2_scaling/VersionExample.jsx';
-import FieldGuide from './duckdb_2_ec2_scaling/FieldGuide.jsx';
 
 <style>{`
   .prose th + th, .prose td + td { padding-left: 0.65em; }
@@ -201,6 +199,8 @@ I compared three machines with 64 vCPUs and 256 GiB of RAM each. AMD ran the 37 
 | On-Demand cost per 1,000 runs | **\$32.09** | \$39.22 | \$62.74 |
 | Spot cost per 1,000 runs | \$13.86 | **\$10.07** | \$24.95 |
 
+<div class="table-note">DuckDB 2.0.1 · 64 threads · Sum of median wall times across four warm runs per query. Costs are estimates for 1,000 runs at Frankfurt (<code>eu-central-1</code>) prices, excluding setup and storage. None of the queries spilled to disk.</div>
+
 One reason the vCPU count can be misleading is hyperthreading.  On the Intel machine, two vCPUs share a physical core.  On these AMD and Graviton machines, there is one physical core per vCPU.
 
 #### What if we hold the number of physical cores constant?
@@ -256,6 +256,8 @@ More RAM can avoid re-reading the input data.  For example, I ran all 22 TPC-H q
 | `m8id.16xlarge` | 256 | 67.1s | 43 GB |
 | `r8id.16xlarge` | 512 | 65.4s | 0 GB |
 
+<div class="table-note">DuckDB 2.0.0 · 64 threads · All 22 TPC-H SF 1,000 queries on local NVMe SSDs (~305 GB database). SSD reads cover four timed executions per query.</div>
+
 
 
 ### Not all CPUs are equal: Sockets and NUMA
@@ -299,7 +301,7 @@ I tried both on 1bn rows, keeping to the same two NUMA nodes on one socket.  The
 | 64 | 32 | 1,587ms | 1,338ms | 1,734ms |
 | 64 | 64 | 1,272ms | 735ms | 1,223ms |
 
-#### DuckDB 2.0 automatically pins threads above 64
+### DuckDB 2.0 automatically pins threads above 64
 
 On the 384-vCPU machine, joining 256m sales to a customer table took 296ms at 64 threads and 222ms at 65 threads.
 
@@ -324,7 +326,7 @@ In a test grouping 1bn purchases by 1m customers, sorting made a 64-vCPU machine
 
 Sorting adds an upfront write cost (4.59s vs 2.13s on 64 vCPUs), so it mainly pays off when you query the same dataset more than a few times (and only helps queries that use that ordering, not an ungrouped `sum()`).
 
-#### The values in your dataset can matter in surprising ways
+### The values in your dataset can matter in surprising ways
 
 There are surprising ways in which your results could differ from benchmarks you've read online.
 
@@ -389,6 +391,8 @@ Splitting the data across multiple Parquet files appeared to improve performance
 | Full download | 11.18s | 11.01s | 11.26s |
 | First query | 2.19s | 1.34s | **0.94s** |
 | Subsequent identical query | **13ms** | 281ms | 138ms |
+
+<div class="table-note">DuckDB 2.0.1 · 64 threads on an <code>m8a.16xlarge</code> in the same region as S3 · 1.6bn-row sales table (~39 GB stored), querying count and total sales in Q4 2025. First query includes session setup; full download used <code>aws s3 sync</code> with <a href="#make-sure-you-optimise-s3-transfer-before-optimising-duckdb">CRT enabled</a>.</div>
 
 ### Make sure you optimise S3 transfer before optimising DuckDB
 
