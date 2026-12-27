@@ -70,7 +70,22 @@ This is shown in the following table:
 
 <QueryTypeExample client:visible />
 
-### How much does spilling to disk matter
+### How much does spilling to disk matter?
+
+When DuckDB runs out of memory it spills intermediate results to disk.  This can dramatically slow down your workload, and is often a more important factor than the number of CPU cores available.
+
+Two factors seem most important in determining the extent of the slowdown: how much data is spilled, and to what type of storage:
+
+The tests below were of [what query], holding constant 8 vCPUs.
+
+| Temp storage | RAM (GiB) | Spilled (GB) | Avg CPUs used | Wall time |
+| :--- | ---: | ---: | ---: | ---: |
+| EBS gp3 | 16 | 11.5 | 0.7 | 171.0s |
+| Local NVMe | 16 | 12.3 | 3.6 | 38.8s |
+| Local NVMe | 32 | 4.1 | 6.0 | 17.8s |
+| Local NVMe | 64 | 0 | 7.7 | 11.8s |
+
+It's difficult to predict in advance whether queries will spill to disk, but `system.total_bytes_spilled` is reported by `EXPLAIN (ANALYZE, FORMAT JSON)`.  In general, I recommend monitoring jobs for spill and increasing RAM to try to prevent it.
 
 
 
