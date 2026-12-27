@@ -1,7 +1,10 @@
 ---
 title: "How well does DuckDB 2.0 scale on large EC2 instances?"
+description: "How to choose an EC2 instance for DuckDB, based on thousands of benchmarks with up to 60 billion rows"
 postDate: "2026-12-19"
-category: "unlisted"
+latestUpdate: "2026-12-27"
+category: "data"
+codeUrl: "https://github.com/RobinL/robinl.github.io/blob/dev/src/content/posts/duckdb_2_ec2_scaling_manual.mdx"
 pageWidth: "prose"
 ---
 
@@ -9,8 +12,6 @@ import Subtitle from '../../components/probabilistic/Subtitle.jsx';
 import DefinitionToolTip from '../../components/probabilistic/DefinitionToolTip.jsx';
 import QueryScaling from './duckdb_2_ec2_scaling/QueryScaling.jsx';
 import parquetReportsUrl from './duckdb_2_ec2_scaling/parquet-reports.csv?url';
-import s3ReportsUrl from './duckdb_2_ec2_scaling/s3-reports.csv?url';
-import s3QueriesUrl from './duckdb_2_ec2_scaling/s3-queries.csv?url';
 import RepresentativeExample from './duckdb_2_ec2_scaling/RepresentativeExample.jsx';
 import DataVolumeExample from './duckdb_2_ec2_scaling/DataVolumeExample.jsx';
 import QueryTypeExample from './duckdb_2_ec2_scaling/QueryTypeExample.jsx';
@@ -94,8 +95,6 @@ import FieldGuide from './duckdb_2_ec2_scaling/FieldGuide.jsx';
         <li><a href="#how-much-does-cpu-type-matter">How much does CPU type matter?</a></li>
         <li><a href="#how-much-does-duckdb-version-matter">How much does DuckDB version matter?</a></li>
         <li><a href="#how-much-does-operating-system-matter">How much does operating system matter?</a></li>
-        <li><a href="#should-i-query-parquet-directly-or-load-it-into-duckdb-first">Should I query Parquet directly or load it into DuckDB first?</a></li>
-        <li><a href="#should-i-query-s3-directly-or-download-the-data-first">Should I query S3 directly or download the data first?</a></li>
       </ul>
     </li>
     <li><a href="#other-interesting-observations">Other interesting observations</a></li>
@@ -220,6 +219,8 @@ DuckDB performance has showed big improvements in scaling efficiency on high vCP
 
 <VersionExample client:visible />
 
+<span id="how-much-does-the-operating-system-matter"></span>
+
 ### How much does operating system matter?
 
 Windows performs substantially worse than Linux - running 22 TPC-H queries Windows took 44% longer at SF10 and 2.4 times as long at SF100.
@@ -236,52 +237,6 @@ I then tried running the same SQL from Python.  On Linux it made almost no diffe
 <div class="table-note">DuckDB 2.0.1 · Amazon Linux 2023 and Windows Server 2025 · <code>m8a.4xlarge</code> at SF10 and <code>m8a.16xlarge</code> at SF100. I added up the median wall times for the 22 queries after warming each one up. I timed each query six times on the command line and three times in Python.</div>
 
 There's already [a DuckDB issue about slow queries in Python on Windows](https://github.com/duckdb/duckdb/issues/24027).
-
-<div id="how-much-does-performance-differ-between-parquet-and-duckdb-database-format"></div>
-
-### Should I query Parquet directly or load it into DuckDB first?
-
-The benchmarks show that queries run faster on data in a DuckDB database file than directly from parquet.  But if the data is in parquet it's quicker to query it directly rather than import it into a DuckDB database and then query it.
-
-I ran four queries on a 1.6bn row sales table:
-
-| Query | Parquet | DuckDB table | Speed-up |
-| :--- | ---: | ---: | ---: |
-| Count and total sales in Q4 2025 | 277ms | 21ms | **13.4×** |
-| Total sales | 288ms | 30ms | 9.6× |
-| Total sales by category | 419ms | 117ms | 3.6× |
-| Join to 100m customers | 1,752ms | 1,313ms | 1.3× |
-
-<div class="table-note">Median wall time over 49 repeats after the first run, using the four sales columns needed for the report. Both formats were on the same EBS volume.</div>
-
-But further tests show it isn't worth importing the data unless you are going to run large numbers of queries:
-
-| Total wall time including import | 1 report | 10 reports | 50 reports |
-| :--- | ---: | ---: | ---: |
-| Query Parquet directly | **14.6s** | **39.4s** | 149.1s |
-| Import the 4 sales columns I needed | 40.9s | 54.3s | **113.6s** |
-| Import all 11 sales columns | 75.2s | 88.6s | 147.9s |
-
-<div class="table-note">DuckDB 2.0.1 · 64 threads on an <code>m8a.16xlarge</code> · ZSTD-compressed Parquet on EBS gp3 (1,000 MiB/s). Each test started with uncached files and ran 50 reports in one session. Both imports included the customers table. <a href={parquetReportsUrl} download="parquet-reports.csv">Download all 50 timings (CSV)</a>.</div>
-
-### Should I query S3 directly or download the data first?
-
-**I'd start by querying S3 directly.**  I repeated the four-query report above with the data on S3.  With the sales split across 64 Parquet files, it took less than a second to count and total the sales in Q4.
-
-Downloading the entire dataset took about 11s whether I stored it in a single DuckDB database or split the sales across 64 Parquet files.
-
-| Data on S3 | First query | 1 report | 5 reports | Download then run 5 reports |
-| :--- | ---: | ---: | ---: | ---: |
-| Single DuckDB database | 2.19s | 12.0s | **18.0s** | 18.7s |
-| Parquet, one file per table | 1.34s | 12.8s | 24.0s | 24.7s |
-| Parquet, 64 sales files | **0.94s** | 12.2s | 21.6s | 21.7s |
-| Parquet, one sales file per month | 1.10s | 11.5s | 20.0s | 21.2s |
-
-<div class="table-note">DuckDB 2.0.1 · 64 threads on an <code>m8a.16xlarge</code> in the same region as S3. Mean of two passes, each starting in a fresh session. The first three timings query S3 directly. The last includes downloading both tables to EBS using <code>aws s3 sync</code> with <a href="#make-sure-you-optimise-s3-transfer-before-optimising-duckdb">CRT enabled</a>. The monthly test also filtered on the partition key. <a href={s3ReportsUrl} download="s3-reports.csv">Report timings and network traffic (CSV)</a> · <a href={s3QueriesUrl} download="s3-queries.csv">Individual queries (CSV)</a>.</div>
-
-Why was there so little benefit to downloading the data, even when I ran the report five times?  DuckDB could cache the data it needed.  When I used `ATTACH` to query the 39GB DuckDB database on S3, the machine received about 16.5GB over the network for the first report and **less than 1MB for the next four combined**.
-
-I had 256 GiB of RAM and was repeatedly reading the same columns.  I'd be more inclined to test downloading first if I was querying different parts of the data each time.
 
 ## Other interesting observations
 
@@ -394,7 +349,42 @@ For example, to find the top 10 customers by total spend across 1.15bn purchases
 
 <div class="table-note">DuckDB 2.0.0 on 384 vCPUs (<code>r8id.96xlarge</code>) · 1.15bn purchases across 12m customers in 24 Parquet files where all purchases for a given customer live in the same file, using the fastest tested thread count for each approach (timings include combining the 60 rows in Python and use pre-warmed processes).</div>
 
-<span id="how-much-does-the-operating-system-matter"></span>
+<div id="how-much-does-performance-differ-between-parquet-and-duckdb-database-format"></div>
+
+### Should I query Parquet directly or load it into DuckDB first?
+
+The benchmarks show that queries run faster on data in a DuckDB database file than directly from parquet.  But if the data is in parquet it's quicker to query it directly rather than import it into a DuckDB database and then query it.
+
+These queries were run on a 1.6bn row sales table:
+
+| Query | Parquet | DuckDB table | Speed-up |
+| :--- | ---: | ---: | ---: |
+| Count and total sales in Q4 2025 | 277ms | 21ms | **13.4×** |
+| Total sales | 288ms | 30ms | 9.6× |
+| Total sales by category | 419ms | 117ms | 3.6× |
+| Join to 100m customers | 1,752ms | 1,313ms | 1.3× |
+
+<div class="table-note">Median wall time over 49 repeats after the first run, using the four sales columns needed for the report. Both formats were on the same EBS volume.</div>
+
+But further tests show it isn't worth importing the data unless you are going to run large numbers of queries:
+
+| Total wall time including import | 1 report | 10 reports | 50 reports |
+| :--- | ---: | ---: | ---: |
+| Query Parquet directly | **14.6s** | **39.4s** | 149.1s |
+| Import the 4 sales columns I needed | 40.9s | 54.3s | **113.6s** |
+| Import all 11 sales columns | 75.2s | 88.6s | 147.9s |
+
+<div class="table-note">DuckDB 2.0.1 · 64 threads on an <code>m8a.16xlarge</code> · ZSTD-compressed Parquet on EBS gp3 (1,000 MiB/s). Each test started with uncached files and ran 50 reports in one session. Both imports included the customers table. <a href={parquetReportsUrl} download="parquet-reports.csv">Download all 50 timings (CSV)</a>.</div>
+
+### Should I query S3 directly or download the data first?
+
+Splitting the data across multiple Parquet files appeared to improve performance when querying S3 directly from a cold start. However, once DuckDB had cached the data it needed, the advantage of DuckDB's native storage format became apparent.
+
+| | Single DuckDB database | Single Parquet sales file | 64 Parquet sales files |
+| :--- | ---: | ---: | ---: |
+| Full download | 11.18s | 11.01s | 11.26s |
+| First query | 2.19s | 1.34s | **0.94s** |
+| Subsequent identical query | **13ms** | 281ms | 138ms |
 
 ### Make sure you optimise S3 transfer before optimising DuckDB
 
