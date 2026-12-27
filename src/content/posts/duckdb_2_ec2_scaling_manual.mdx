@@ -6,6 +6,7 @@ pageWidth: "prose"
 ---
 
 import Subtitle from '../../components/probabilistic/Subtitle.jsx';
+import DefinitionToolTip from '../../components/probabilistic/DefinitionToolTip.jsx';
 import QueryScaling from './duckdb_2_ec2_scaling/QueryScaling.jsx';
 import RepresentativeExample from './duckdb_2_ec2_scaling/RepresentativeExample.jsx';
 import DataVolumeExample from './duckdb_2_ec2_scaling/DataVolumeExample.jsx';
@@ -21,25 +22,84 @@ import TopCustomers from './duckdb_2_ec2_scaling/TopCustomers.jsx';
   @media (max-width: 42rem) {
     .prose table { display: block; overflow-x: auto; font-size: 0.8rem; }
   }
+  .prose .post-toc {
+    margin: 1.25rem 0 1.5rem;
+    padding: 0.85rem 1.1rem;
+    border: 1px solid var(--soft-line);
+    border-radius: var(--radius);
+    background: var(--panel);
+  }
+  .prose .post-toc-title {
+    margin: 0 0 0.45rem;
+    color: var(--heading);
+    font-family: var(--font-serif);
+    font-size: 1rem;
+    font-weight: 600;
+  }
+  .prose .post-toc ul {
+    margin: 0;
+    padding-left: 0.9rem;
+    list-style: none;
+  }
+  .prose .post-toc > ul {
+    padding-left: 0;
+  }
+  .prose .post-toc li {
+    margin: 0.2rem 0;
+    font-size: 0.9rem;
+    line-height: 1.4;
+  }
+  .prose .post-toc > ul > li {
+    margin: 0.35rem 0;
+  }
+  .prose .post-toc > ul > li > a {
+    font-weight: 600;
+  }
+  .prose .post-toc ul ul {
+    margin-top: 0.18rem;
+    border-left: 1px solid var(--soft-line);
+    padding-left: 0.85rem;
+  }
 `}</style>
 
 # What size EC2 machine should I use for DuckDB?
 
 <Subtitle>Is a 384 vCPU, 1.5 TB RAM monster machine really best?</Subtitle>
 
-##### DuckDB fans:  I spent $500 benchmarking DuckDB on massinve EC2c instances so you don't have to!
+
+
+<nav class="post-toc" aria-label="Contents">
+  <div class="post-toc-title">Contents</div>
+  <ul>
+    <li><a href="#summary">Summary</a></li>
+    <li>
+      <a href="#detailed-results">Detailed results</a>
+      <ul>
+        <li><a href="#key-metrics">Key metrics</a></li>
+        <li><a href="#how-much-does-data-volume-matter">How much does data volume matter?</a></li>
+        <li><a href="#how-much-does-the-query-type-matter">How much does the query type matter?</a></li>
+        <li><a href="#how-much-does-spilling-to-disk-matter">How much does spilling to disk matter?</a></li>
+        <li><a href="#how-much-does-cpu-type-matter">How much does CPU type matter?</a></li>
+        <li><a href="#how-much-does-duckdb-version-matter">How much does DuckDB version matter?</a></li>
+      </ul>
+    </li>
+    <li><a href="#other-interesting-observations">Other interesting observations</a></li>
+    <li><a href="#when-would-i-actually-pay-for-the-384-vcpu-machine">When would I actually pay for the 384 vCPU machine?</a></li>
+    <li><a href="#detailed-results-and-research-dataset">Detailed results and research dataset</a></li>
+  </ul>
+</nav>
 
 ## Summary
 
-I spent >$500[^1] running thousands of benchmarks on EC2 machines of different sizes with different versions of DuckDB (up to v2.0.1) and datasets varying from a few million rows to 60 billion rows.
+I spent over $500[^1] running thousands of benchmarks on EC2 machines of different sizes with different versions of DuckDB (up to v2.0.1) and datasets varying from a few million rows to 60 billion rows.
 
-**For crunching a billion or more rows of data in DuckDB, I'd start with an AMD `m8a.16xlarge` (64 vCPUs and 256 GiB of RAM).**  It was [fastest on 35 of 37 queries](#how-much-does-cpu-type-matter) and had the lowest total compute cost On-Demand.  If you can run on Arm, Graviton (`m8gd.16xlarge`) was better value at the Spot prices I saw.
+**For crunching a billion or more rows of data in DuckDB, I'd start with an AMD `m8a.16xlarge` (64 vCPUs and 256 GiB of RAM).**
 
 Additional cores often save little time, and can even increase runtime.[^2]  If your queries [spill to disk](#how-much-does-spilling-to-disk-matter), it can be worth paying for a larger machine just for the extra RAM.
 
 The benchmarking results are quite nuanced - the following bullets try to capture the intuition to help you build a mental model of what to expect on different machines.
 
-- Parallelising calculations comes at a significant cost: total CPU time [todo: hover that explains difference from wall time] and peak memory will be higher the more vCPUs (threads) you use.
+- Parallelising calculations comes at a significant cost: <DefinitionToolTip term="total_cpu_time" text="total CPU time" /> and peak memory will be higher the more vCPUs (threads) you use.
 
 - The cost of parallelisation varies: some queries are better suited to high vCPU counts than others. Independent CPU-intensive calculations and joins to large lookup tables scaled relatively well, while simple aggregations and joins to small lookup tables often performed better with fewer threads.
 
@@ -47,21 +107,25 @@ The benchmarking results are quite nuanced - the following bullets try to captur
 
 - RAM is in many ways more inportant than CPU count. Spilling to disk can cause dramatic slowdowns, and higher thread counts can itself cause higher memory requirements.
 
+- Hyperthreading offers little additional performance, and this makes Intel much more expensive than AMD or Gravitron, since Intel has 2 vCPUs per physical core, whereas AMD and Gravitron have just one.
+
 
 To illustrate how performance changes with thread count, here's how two Intel machines ran all 22 TPC-H queries at SF100 (~600m `lineitem` rows).
 
 <RepresentativeExample />
 
-## Key metrics
+
+
+## Detailed results
+
+
+### Key metrics
 
 To describe the results in more detail I'll concentrate on the following key metrics:
 
 - **Wall time**: how long you actually wait for the result.
 - **Total CPU time**: sum of active CPU time (e.g. 4 threads working for 10 seconds = 40 CPU seconds).
 - **Scaling efficiency**: speed-up divided by the increase in threads. 100% implies linear scaling. Lower percentages reflect diminishing returns.
-
-## Detailed results
-
 
 ### How much does data volume matter?
 
@@ -327,9 +391,22 @@ I'd much rather have the first configuration if I was sitting at a keyboard wait
 
 ### How much does the operating system matter?
 
-In a separate [Splink](https://github.com/moj-analytical-services/splink) experiment I ran the same record linkage job on Linux and Windows Server 2022 on `r8id.xlarge` instances.  I used four threads and included writing the results to Parquet.
+I tried running DuckDB 2.0.1 on two AMD `m8a.16xlarge` instances, one running Amazon Linux 2023 and the other Windows Server 2025.  Both had 64 physical cores and 256 GiB of RAM.
 
-Windows took 57–68% longer across seven combinations of DuckDB version, Splink version and output method.  With a September development build of DuckDB 2.0 it took 33.2s vs 21.2s on Linux.  I only ran each combination once on each operating system.
+I got quite a surprise before I'd even run the first query.  Generating the 29.5 GB TPC-H database at SF100, including checkpointing and closing the database, took **53 seconds on Linux and 14 minutes 16 seconds on Windows**.
+
+What if I've already got the data?  The first query in the randomised running order was Q14, which calculates the percentage of revenue from promotional products.  Here's what happened when I doubled the thread count from 32 to 64.  These are the two timings from the first pass, after a warm-up at each setting.
+
+| OS | Threads | Run 1 | Run 2 | Avg CPUs used |
+| :--- | ---: | ---: | ---: | ---: |
+| Linux | 32 | 125ms | 130ms | 29.2 |
+| Linux | 64 | 93ms | 92ms | 53.7 |
+| Windows | 32 | 5,997ms | 6,142ms | 1.7 |
+| Windows | 64 | 5,749ms | 5,834ms | 1.8 |
+
+The last column is the interesting one.  On Windows, even with `threads = 64`, I used an average of 10.37 seconds of CPU time in 5.79 seconds of wall time, equivalent to keeping **fewer than two CPUs busy**.  I don't know why.  I'd want to understand that before paying for another 64 vCPUs!
+
+I wouldn't generalise from one query on one pair of machines.  In an earlier [Splink](https://github.com/moj-analytical-services/splink) experiment on 4 vCPU `r8id.xlarge` instances the difference was much smaller.  The same record linkage job, including writing the results to Parquet, took 21.2s on Linux and 33.2s on Windows Server 2022 with a development build of DuckDB 2.0.  I only ran it once on each.
 
 ### How to nerf your results
 
@@ -361,7 +438,7 @@ One final complication.  **I can't simulate a 192 vCPU machine by setting `threa
 
 **How would I go about choosing a machine for my own workload?**
 
-- For a billion rows or more I'd start with the [64 vCPU AMD or Graviton machine](#how-much-does-cpu-type-matter) and time a few representative queries at 32 and 64 threads on the full dataset.
+- For a billion rows or more I'd start with the [64 vCPU AMD machine](#how-much-does-cpu-type-matter) and time a few representative queries at 32 and 64 threads on the full dataset.  If I could use Arm I'd also check the Spot price of the Graviton equivalent.
 - If I'm spilling to disk I'd try fewer threads, then a machine with more RAM at the same vCPU count.  If I keep reading the same data from disk I'd also try more RAM.
 - If doubling the threads nearly halves the time, I'd try the next size up.  If it makes very little difference, I'd try the next size down, checking I still have enough RAM.  In either case I'd time the job on the actual instance I'm thinking of renting.
 
@@ -378,7 +455,7 @@ Two things to look out for in the TPC-H results below with DuckDB 2.0.1.
 
 <QueryScaling study="tpch" title="22 TPC-H queries" followups client:visible />
 
-I've put the [research dataset on GitHub](https://github.com/RobinL/duckdb-ec2-scaling-benchmarks).  It's a single Parquet file containing the individual timings, SQL, machine and DuckDB settings, and, where available, query plans and profiles.  The data are licensed under CC BY 4.0.
+I've put the [research dataset on GitHub](https://github.com/RobinL/duckdb-ec2-scaling-benchmarks).  It's a single Parquet file containing the individual timings, SQL, machine and DuckDB settings, and, where available, query plans and profiles.  The data are licensed under CC BY 4.0.  The separate Windows comparisons aren't in this extract.
 
 [^1]: Funded using credits granted to [Splink](https://github.com/moj-analytical-services/splink) via the [AWS Open Source Credits Program](https://aws.amazon.com/blogs/opensource/aws-promotional-credits-open-source-projects/); AWS had no other involvement in this work.
 [^2]: AWS themselves appear to have come to similar conclusions: In Athena (their ‘DuckDB queries as a service’ offering), they scale by adding workers with just 16 vCPUs and 64 GB of RAM each.
