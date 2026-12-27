@@ -91,17 +91,17 @@ import TopCustomers from './duckdb_2_ec2_scaling/TopCustomers.jsx';
 
 ## Summary
 
-I spent over $500[^1] running thousands of benchmarks on EC2 machines of different sizes with different versions of DuckDB (up to v2.0.1) and datasets varying from a few million rows to 60 billion rows.
+I spent over $500[^1] running thousands of benchmarks on a variety of EC2 machines to understand the best setup for DuckDB.
 
-**For crunching a billion or more rows of data in DuckDB, I'd start with an AMD `m8a.16xlarge` (64 vCPUs and 256 GiB of RAM).**
+**Boiling this down to a single recommendation, a good starting point for workloads of a billion or more rows is a `m8a.16xlarge` (64 vCPUs and 256 GiB of RAM).**
 
-Additional cores often save little time, and can even increase runtime.[^2]  If your queries [spill to disk](#how-much-does-spilling-to-disk-matter), it can be worth paying for a larger machine just for the extra RAM.
+Additional cores often save little time, and can even increase runtime.[^2].  More RAM may be beneficial, but only if your queries are spilling to disk.
 
-The benchmarking results are quite nuanced - the following bullets try to capture the intuition to help you build a mental model of what to expect on different machines.
+The this post contains detailed benchmarking results and a research-ready dataset. But first, the following summary bullets try to capture the intuition to help you understand the results at a high level.
 
 - Parallelising calculations comes at a significant cost: <DefinitionToolTip term="total_cpu_time" text="total CPU time" /> and peak memory will be higher the more vCPUs (threads) you use.
 
-- Some queries are better suited to high vCPU counts than others. Independent CPU-intensive calculations and joins to large lookup tables scaled much better than simple aggregations and joins to small lookup tables.
+- Some queries are better suited to high vCPU counts than others. Independent CPU-intensive calculations and joins to large lookup tables scale much better than simple aggregations and joins to small lookup tables.
 
 - High vCPU counts (>64vCPUs) are usually only valuable on large datasets (>1bn rows).  Even then, there are rapidly diminishing returns to scale.
 
@@ -109,7 +109,7 @@ The benchmarking results are quite nuanced - the following bullets try to captur
 
 - AMD and Gravitron are both faster and substantially cheaper than Intel.
 
-The following representative example tries to capture some of these key findings:
+The following representative example - showing stats for running the same queries at different scale - tries to capture some of these key findings:
 
 
 
