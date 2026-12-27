@@ -76,7 +76,7 @@ When DuckDB runs out of memory it spills intermediate results to disk.  This can
 
 Two factors seem most important in determining the extent of the slowdown: how much data is spilled, and to what type of storage:
 
-The tests below were of [what query], holding constant 8 vCPUs.
+In each test I used 8 vCPUs to group 200m transactions by customer, calculating 12 aggregates for each of 100m customers.
 
 | Temp storage | RAM (GiB) | Spilled (GB) | Avg CPUs used | Wall time |
 | :--- | ---: | ---: | ---: | ---: |
@@ -110,13 +110,15 @@ The biggest factor is that AMD and Graviton4 give you one physical core per vCPU
 
 <CpuTypeExample client:visible />
 
-### NUMA cores and sockets
+### How much does duckdb version matter?
 
-### Does CPU matter
+
 
 
 
 ## Other interseting observations
+
+### NUMA cores and sockets
 
 
 ### In some cases, the physical layout of the data matters a massive amount
@@ -148,25 +150,12 @@ Note a few thing we found here that can make everyting go slowly just coz of slo
 You can use the following interactive graphics to explore my resulst further.  Alternatively I have shared a CC BY 4.0 research ready dataset if you wish to perform further analysis - see [here](https://github.com/RobinL/duckdb-ec2-scaling-benchmarks).
 
 
-<QueryScaling study="synthetic" title="How well do the 15 synthetic queries scale?" followups client:visible />
+<QueryScaling study="synthetic" title="15 synthetic queries" followups client:visible />
 
-<QueryScaling study="tpch" title="How well do the 22 TPC-H queries scale?" followups client:visible />
+<QueryScaling study="tpch" title="22 TPC-H queries" followups client:visible />
 
 
-## Annex — Why can fewer threads be faster?
 
-- **384 vCPUs meant 192 physical cores.** [Hyperthreading](https://docs.aws.amazon.com/AWSEC2/latest/UserGuide/instance-optimize-cpu.html) lets two threads share a core. One can make progress while the other waits for data, but they can also compete for the same resources.
-- **Why doesn't DuckDB use fewer threads automatically?** It already [limits parallelism at each stage](https://github.com/duckdb/duckdb/blob/v2.0.0/src/parallel/pipeline.cpp#L127-L166). Estimating how many threads can share the work is easier than predicting how many will finish it fastest.
-- **More threads can create more work.** In a [parallel group by](https://duckdb.org/2024/03/29/external-aggregation), many threads can each calculate a subtotal for the same customer. DuckDB then has to store and combine those subtotals.
-- **Try the physical core count as a starting point on large machines.** On the 384-vCPU machine, 192 threads beat 384 in 306 of 374 TPC-H comparisons. Setting `threads = 192` leaves hyperthreading enabled.
-- **Data size matters.** On DuckDB 2.0.1, the fastest setting for all 22 queries combined rose from 32 threads at SF 1 to 128 at SF 1,000 and 384 at SF 10,000.
-- **Look for work you can split cleanly.** By keeping each customer's purchases together, six processes could find the global top ten from just 60 candidates. With the files already partitioned, this took 0.42 seconds versus 1.64 for the fastest ordinary query.
-
-## Annex — How well do individual queries scale?
-
-I tested 1 to 64 threads on an `m8id.16xlarge` and 32 to 384 threads on an `r8id.96xlarge`. I repeated the 32- and 64-thread tests on both machines, so you can see how the machine itself affected the results.
-
-Speed-up is relative to the lowest thread count tested on the selected machine. A value below 1× means the query took longer. For the synthetic queries, you can also switch to Parquet at 1.6 billion rows on the larger machine.
 
 
 
