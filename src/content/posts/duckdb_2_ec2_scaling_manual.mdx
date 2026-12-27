@@ -91,6 +91,8 @@ import TopCustomers from './duckdb_2_ec2_scaling/TopCustomers.jsx';
         <li><a href="#how-much-does-spilling-to-disk-matter">How much does spilling to disk matter?</a></li>
         <li><a href="#how-much-does-cpu-type-matter">How much does CPU type matter?</a></li>
         <li><a href="#how-much-does-duckdb-version-matter">How much does DuckDB version matter?</a></li>
+        <li><a href="#how-much-does-operating-system-matter">How much does operating system matter?</a></li>
+        <li><a href="#how-much-does-performance-differ-between-parquet-and-duckdb-database-format">How much does performance differ between Parquet and DuckDB database format?</a></li>
       </ul>
     </li>
     <li><a href="#other-interesting-observations">Other interesting observations</a></li>
@@ -218,8 +220,41 @@ DuckDB performance has showed big improvements in scaling efficiency on high vCP
 
 ### How much does operating system matter?
 
+Windows performs substantially worse than Linux - running 22 TPC-H queries Windows took 44% longer at SF10 and 2.4 times as long at SF100.
 
-### How much does performance differ between parquet and DuckDB database format?
+I then tried running the same SQL from Python.  On Linux it made almost no difference.  On Windows the time at SF100 went from 8s to 72s.
+
+| Dataset | Threads | How I ran DuckDB | Linux | Windows |
+| :--- | ---: | :--- | ---: | ---: |
+| SF10 | 16 | Command line | 0.96s | 1.38s |
+| SF10 | 16 | Python | 0.96s | 2.36s |
+| SF100 | 64 | Command line | 3.42s | 8.30s |
+| SF100 | 64 | Python | 3.46s | **71.94s** |
+
+<div class="table-note">DuckDB 2.0.1 · Amazon Linux 2023 and Windows Server 2025 · <code>m8a.4xlarge</code> at SF10 and <code>m8a.16xlarge</code> at SF100. I added up the median wall times for the 22 queries after warming each one up. I timed each query six times on the command line and three times in Python.</div>
+
+There's already [a DuckDB issue about slow queries in Python on Windows](https://github.com/duckdb/duckdb/issues/24027).
+
+### How much does performance differ between Parquet and DuckDB database format?
+
+Suppose I've got 1.6bn sales in a Parquet file.  Is it worth loading them into DuckDB?
+
+At 64 threads, counting and adding up sales for the last three months was **nearly 17 times faster** using a DuckDB table.  But the join to 100m customers actually saved me more time (526ms vs 316ms).
+
+| Query | Parquet | DuckDB table |
+| :--- | ---: | ---: |
+| Total sales | 368ms | 78ms |
+| Count and total sales in Q4 2025 | 336ms | **20ms** |
+| Total sales by category (100 groups) | 426ms | 93ms |
+| Join to 100m customers | 2,425ms | 1,899ms |
+
+<div class="table-note">DuckDB 2.0.1 · 64 threads on an <code>r8id.96xlarge</code> · Median of four warm timings per query. I exported the same tables to local Parquet files using ZSTD compression. The timings exclude the cost of converting the data.</div>
+
+I wondered whether DuckDB was reading the whole Parquet file to find the last three months of sales.  `EXPLAIN ANALYZE` showed that it skipped about 88% of the row groups in both formats.  Giving DuckDB more threads didn't help.  At 384 threads the same query on Parquet took **445ms**.
+
+For a one-off query I'd read the Parquet file directly.  If I was repeatedly querying the same data, I'd time the import and see how many queries it would take to pay for itself.
+
+You can compare the formats in the [synthetic benchmarks below](#detailed-results-research-ready-dataset-and-methodology).  Select **Parquet** and **Time (s)**.  The italic rows show the same queries on DuckDB tables in the same run.
 
 ## Other interesting observations
 
@@ -290,7 +325,7 @@ I could get almost all the benefit at 64 threads by running `SET pin_threads = '
 
 
 
-### Sorting data by your grouping key can beat renting a bigger machine
+### Sorting data by your grouping key can radically affect performance
 
 If you repeatedly group or aggregate by a particular column, sorting the data by that column can make DuckDB radically faster — because each thread has far fewer distinct groups to track at once.
 
@@ -305,9 +340,9 @@ In a test grouping 1bn purchases by 1m customers, sorting made a 64 vCPU machine
 
 Sorting adds an upfront write cost (4.59s vs 2.13s on 64 vCPUs), so it mainly pays off when you query the same dataset more than a few times (and only helps queries that use that ordering, not an ungrouped `sum()`).
 
-#### Can changing a single customer ID make a difference?
+#### The values in your dataset can matter in surprising ways
 
-Rather surprisingly, yes.
+There are surprising ways in which your results could differ from benchmarks you've read online.
 
 On the 384 vCPU machine I joined 1bn purchases to 1m customers.  The smallest customer ID was zero.  I changed the largest ID from `1,048,576` to `1,048,577` in both tables.  The answer was identical.
 
@@ -316,11 +351,7 @@ On the 384 vCPU machine I joined 1bn purchases to 1m customers.  The smallest cu
 | 1,048,576 | **230ms** | 267ms |
 | 1,048,577 | 679ms | **305ms** |
 
-This one change nearly tripled the time at 64 threads and reversed my choice between 64 and 192.  It also took me just over the [maximum range of integer keys](https://github.com/duckdb/duckdb/blob/v2.0.0/src/execution/operator/join/perfect_hash_join_executor.cpp#L108-L128) for DuckDB 2.0.0's perfect hash join.  Both plans just said `HASH_JOIN`.
-
-Even the choice of data type can change the conclusion.  Joining 100m purchases to 1m customers at 32 threads took 36ms with consecutive integers and 195ms with the same IDs stored as eight-character strings.  Giving the string join 384 threads only got it down to 78ms.
-
-I'd be wary of choosing a machine using synthetic data in which I'd conveniently numbered all my customers from 1 to a million!
+ The explanation is thic change took me just over the [maximum range of integer keys](https://github.com/duckdb/duckdb/blob/v2.0.0/src/execution/operator/join/perfect_hash_join_executor.cpp#L108-L128) for DuckDB 2.0.0's perfect hash join.  Both plans just said `HASH_JOIN`.
 
 ### Can I split a query up and run the bits in parallel?
 
@@ -363,9 +394,11 @@ These were the best single and multi-process results I got on the 384 vCPU machi
 
 I'd much rather have the first configuration if I was sitting at a keyboard waiting for the answer.  If I had a thousand jobs to run overnight, I'd take the second.
 
-### How much does the operating system matter?
+<span id="how-much-does-the-operating-system-matter"></span>
 
-I tried running DuckDB 2.0.1 on two AMD `m8a.16xlarge` instances, one running Amazon Linux 2023 and the other Windows Server 2025.  Both had 64 physical cores and 256 GiB of RAM.
+### How many of my 64 CPUs was I actually using on Windows?
+
+In an earlier experiment I generated the data and ran the queries in the same Python process on each machine.  I used DuckDB 2.0.1 on two AMD `m8a.16xlarge` instances, one running Amazon Linux 2023 and the other Windows Server 2025.
 
 I got quite a surprise before I'd even run the first query.  Generating the 29.5 GB TPC-H database at SF100, including checkpointing and closing the database, took **53 seconds on Linux and 14 minutes 16 seconds on Windows**.
 
@@ -378,7 +411,7 @@ What if I've already got the data?  The first query in the randomised running or
 | Windows | 32 | 5,997ms | 6,142ms | 1.7 |
 | Windows | 64 | 5,749ms | 5,834ms | 1.8 |
 
-The last column is the interesting one.  On Windows, even with `threads = 64`, I used an average of 10.37 seconds of CPU time in 5.79 seconds of wall time, equivalent to keeping **fewer than two CPUs busy**.  I don't know why.  I'd want to understand that before paying for another 64 vCPUs!
+The last column is the interesting one.  On Windows, even with `threads = 64`, I used an average of 10.37 seconds of CPU time in 5.79 seconds of wall time, equivalent to keeping **fewer than two CPUs busy**.  See also the [comparison of Python and the DuckDB command line](#how-much-does-operating-system-matter).
 
 I wouldn't generalise from one query on one pair of machines.  In an earlier [Splink](https://github.com/moj-analytical-services/splink) experiment on 4 vCPU `r8id.xlarge` instances the difference was much smaller.  The same record linkage job, including writing the results to Parquet, took 21.2s on Linux and 33.2s on Windows Server 2022 with a development build of DuckDB 2.0.  I only ran it once on each.
 
@@ -392,29 +425,6 @@ Writing 8.3 GiB of Parquet files directly from DuckDB to S3 took 8.53s.  Writing
 
 I'd also check where DuckDB is writing its temporary files.  In the [171s example above](#how-much-does-spilling-to-disk-matter) the database was already on the local SSD.  All I changed to get this down to 39s was to move DuckDB's temporary directory off the 125 MiB/s gp3 root volume and onto that SSD.
 
-## When would I actually pay for the 384 vCPU machine?
-
-If a machine costs five times as much per hour and runs my query five times as fast, I'm quite happy to pay for it.
-
-I ran five queries on eight different Intel EC2 instance types using DuckDB 2.0.0.  On each machine I tried setting `threads` to half the vCPU count and to the full vCPU count.  So on the biggest machine I only tried 192 and 384 threads.
-
-To estimate the cost I multiplied the median time for a warm query (in hours) by the hourly rate.  I've used the Frankfurt Spot prices I saw at launch plus the cost of the root disk.  This assumes I keep the machine busy running one query after another.  For a one-off job I'd include the time getting the data in and out.
-
-<FieldGuide study="size" client:visible />
-
-Try selecting **Jaro–Winkler** and **1 billion** rows.  The 384 vCPU `r8id.96xlarge` cost about 5.5 times as much per hour as the 64 vCPU `c8id.16xlarge`.  I got my answer in 0.33s instead of 1.67s.  This cost me an extra **five cents per 1,000 queries** (\$0.65 vs \$0.60).
-
-Now select **Small join**.  Joining 1bn rows to a lookup table of 1,000 rows took 87ms on the smaller machine and 199ms on the larger one.  I paid more and waited longer.
-
-At 10m rows the smallest machine I tried (16 vCPUs) was cheapest per query in four of the five cases.  At 1bn rows the 64 vCPU `c8id.16xlarge` was cheapest in all five.
-
-One final complication.  **I can't simulate a 192 vCPU machine by setting `threads = 192` on a 384 vCPU machine.**  At 192 threads with DuckDB 2.0.0, all 22 TPC-H queries at SF1,000 took 36.0s on the `r8id.48xlarge` and 49.1s on the `r8id.96xlarge`.  Even the best fixed thread count I tried on the bigger machine (128) took 48.3s.
-
-**How would I go about choosing a machine for my own workload?**
-
-- For a billion rows or more I'd start with the [64 vCPU AMD machine](#how-much-does-cpu-type-matter) and time a few representative queries at 32 and 64 threads on the full dataset.  If I could use Arm I'd also check the Spot price of the Graviton equivalent.
-- If I'm spilling to disk I'd try fewer threads, then a machine with more RAM at the same vCPU count.  If I keep reading the same data from disk I'd also try more RAM.
-- If doubling the threads nearly halves the time, I'd try the next size up.  If it makes very little difference, I'd try the next size down, checking I still have enough RAM.  In either case I'd time the job on the actual instance I'm thinking of renting.
 
 ## Detailed results, research-ready dataset and methodology
 
