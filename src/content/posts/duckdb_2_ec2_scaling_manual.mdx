@@ -74,33 +74,24 @@ This is shown in the following table:
 
 
 
-### How much does CPU type matter
+### How much does CPU type matter?
 
 We tested acroos several 8th-gen CPU families: AMD (`r8a`), AWS Graviton4 (`r8g`), and Intel (`r8id`).
 
-There are substantial differences in cost and speed.  The biggest factor is that AMD and Graviton4 give you one physical core per vCPU, whereas Intel uses hyperthreading, meaing 1 physical core corresponds to 2vCPUs.
+The main finding is that Intel is both slower and more expensive than AMD and Graviton.
 
-| Instance | CPU | vCPUs | Physical cores | Sockets | NUMA nodes | RAM | On-Demand (`us-east-1`) |
-| :--- | :--- | ---: | ---: | ---: | ---: | ---: | ---: |
-| `r8a.16xlarge` | AMD EPYC 9R45 | 64 | 64 | 1 | 1 | 512 GiB | $5.11/hr |
-| `r8g.16xlarge` | AWS Graviton4 | 64 | 64 | 1 | 1 | 512 GiB | $3.77/hr |
-| `r8id.16xlarge` | Intel Xeon 6975P-C | 64 | 32 | 1 | 1 | 512 GiB | $5.32/hr |
-| `r8id.32xlarge` | Intel Xeon 6975P-C | 128 | 64 | 1 | 2 | 1,024 GiB | $10.64/hr |
-| `r8a.48xlarge` | AMD EPYC 9R45 | 192 | 192 | 2 | 2 | 1,536 GiB | $15.34/hr |
-| `r8g.48xlarge` | AWS Graviton4 | 192 | 192 | 2 | 2 | 1,536 GiB | $11.31/hr |
-| `r8id.96xlarge` | Intel Xeon 6975P-C | 384 | 192 | 2 | 6 | 3,072 GiB | $31.93/hr |
+The biggest factor is that AMD and Graviton4 give you one physical core per vCPU, whereas Intel uses hyperthreading, meaing 1 physical core corresponds to 2vCPUs.  Hyperthreading offers little perforance advantage on DuckDB workloads, and hence Intel is much mor expensive.
 
-*Linux On-Demand rates in `us-east-1`. Note that `r8id` instances also include local NVMe storage, whereas `r8a` and `r8g` do not.*
+| Instance | CPU | vCPUs | Physical cores | Sockets | NUMA nodes | RAM | On-Demand (`eu-central-1`) | Spot (`eu-central-1`) |
+| :--- | :--- | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| `r8a.48xlarge` | AMD EPYC 9R45 | 192 | 192 | 2 | 2 | 1,536 GiB | $18.50/hr | ~$7.83/hr |
+| `r8g.48xlarge` | AWS Graviton4 | 192 | 192 | 2 | 2 | 1,536 GiB | $13.64/hr | ~$4.68/hr |
+| `r8id.96xlarge` | Intel Xeon 6975P-C | 384 | 192 | 2 | 6 | 3,072 GiB | $38.37/hr | ~$11.20/hr |
 
 
 
-CPU choice makes a clear difference — largely because an EC2 "vCPU" does not mean the same thing across chip families. AMD and Graviton4 give you one full physical core per vCPU, whereas Intel uses hyperthreading so a 64-vCPU `r8id.16xlarge` only has 32 physical cores.
 
-- **At 64 vCPUs, AMD was consistently fastest and Graviton4 beat Intel on almost every workload.** Across all 22 TPC-H SF100 queries at 64 threads, AMD finished in 3.85 s, Graviton4 in 4.55 s, and Intel `r8id.16xlarge` in 5.59 s. Because Graviton4 is also substantially cheaper per hour ($3.77/hr on-demand vs $5.11 for AMD and $5.32 for Intel), AMD won on wall time while Graviton4 was often the best value per query.
-- **Matching physical cores closes most of the gap for Intel.** When given 64 physical cores (`r8id.32xlarge` at 64 threads), Intel matched AMD on TPC-H SF100 (3.89 s vs 3.85 s) and `Jaro–Winkler` (1.21 s vs 1.21 s), though AMD still led on high-cardinality `GROUP BY` and large joins.
-- **On 192-core machines, fewer NUMA nodes helped AMD and Graviton4.** Both `r8a.48xlarge` and `r8g.48xlarge` have 192 physical cores across 2 NUMA nodes, while `r8id.96xlarge` splits 192 physical cores across 6 NUMA nodes and 2 sockets. On TPC-H SF100, AMD peaked at 3.22 s (96 threads) and Graviton4 reached 4.55 s (192 threads), whereas Intel needed 4.84 s when spread across nodes (improving to 3.61 s if pinned to a single socket).
 
-You can compare all three CPU families across workloads and machine sizes below:
 
 <CpuTypeExample client:visible />
 
