@@ -75,7 +75,7 @@ const analyticsHosts = ["www.robinlinacre.com","robinlinacre.com"];
 <p>I spent about $500 running thousands of benchmarks on a variety of EC2 machines to understand the best setup for DuckDB.</p>
 <p><strong>For workloads of a billion or more rows, I’d start with an <code>m9gd.16xlarge</code> (Graviton5 with 64 physical cores, 256 GiB of RAM and 3.8 TB of local NVMe SSD storage).</strong></p>
 <p>Additional cores often save little time and can even increase runtime. Additional RAM can make a dramatic difference if it prevents spilling to disk, and also helps DuckDB to keep frequently accessed data in memory.</p>
-<p>If spilling to disk was slowing things down, I’d try doubling the RAM to 512 GiB while keeping 64 cores (<code>r9gd.16xlarge</code> on Graviton5 or <code>r8a.16xlarge</code> on AMD). For even larger workloads, I’d try 64, 128 and 192 threads on a machine with 192 cores and 1,536 GiB of RAM (<code>r9gd.48xlarge</code> or <code>r8a.48xlarge</code>).</p>
+<p>If your workload spills to disk, try doubling the RAM to 512 GiB while keeping 64 cores (<code>r9gd.16xlarge</code>). For even larger workloads, experiment with 64, 128 and 192 threads on a machine with 192 cores and 1,536 GiB of RAM (<code>r9gd.48xlarge</code>).</p>
 <p>Further summary findings are as follows:</p>
 <ul>
 <li>
