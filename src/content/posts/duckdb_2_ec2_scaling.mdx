@@ -109,7 +109,7 @@ I spent about $500 running thousands of benchmarks on a variety of EC2 machines 
 
 Additional cores often save little time and can even increase runtime. Additional RAM can make a dramatic difference if it prevents spilling to disk, and also helps DuckDB to keep frequently accessed data in memory.
 
-If spilling to disk was slowing things down, I'd try doubling the RAM to 512 GiB while keeping 64 cores (`r9gd.16xlarge` on Graviton5 or `r8a.16xlarge` on AMD). For even larger workloads, I'd try 64, 128 and 192 threads on a machine with 192 cores and 1,536 GiB of RAM (`r9gd.48xlarge` or `r8a.48xlarge`).
+If your workload spills to disk, try doubling the RAM to 512 GiB while keeping 64 cores (`r9gd.16xlarge`). For even larger workloads, experiment with 64, 128 and 192 threads on a machine with 192 cores and 1,536 GiB of RAM (`r9gd.48xlarge`).
 
 Further summary findings are as follows:
 
