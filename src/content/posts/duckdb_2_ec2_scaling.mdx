@@ -107,8 +107,6 @@ I spent over $500 running thousands of benchmarks on a variety of EC2 machines t
 
 **For workloads of a billion or more rows, I'd start with an `m9gd.16xlarge` (Graviton5 with 64 physical cores, 256 GiB of RAM and 3.8 TB of local NVMe SSD storage).**
 
-If you need x86, I'd choose the `m8a.16xlarge` (AMD EPYC). It ran my queries slightly faster, but I'd favour Graviton5 for its local SSD and lower cost at the Spot prices I saw.
-
 Additional cores often save little time and can even increase runtime. Additional RAM can make a dramatic difference if it prevents spilling to disk, and also helps DuckDB to keep frequently accessed data in memory.
 
 If spilling to disk was slowing things down, I'd try doubling the RAM to 512 GiB while keeping 64 cores (`r9gd.16xlarge` on Graviton5 or `r8a.16xlarge` on AMD). For even larger workloads, I'd try 64, 128 and 192 threads on a machine with 192 cores and 1,536 GiB of RAM (`r9gd.48xlarge` or `r8a.48xlarge`).
@@ -184,7 +182,7 @@ Two factors seem most important in determining the extent of the slowdown: how m
 
 <div class="table-note">DuckDB 2.0.1 on 8 vCPUs (<code>c8id.2xlarge</code>, <code>m8id.2xlarge</code>, <code>r8id.2xlarge</code>) · Grouping 200m transactions across 100m distinct customers with 12 aggregates per customer (5.38 GB native DuckDB database on local NVMe SSD). Both 16 GiB rows ran on <code>c8id.2xlarge</code>, differing only in whether DuckDB’s temporary directory was on the 125 MiB/s EBS <code>gp3</code> root volume or the local NVMe SSD. Avg CPUs used is total CPU time divided by wall time.</div>
 
-The particularly poor performance of EBS here is likely to be largely explained by the fact that I used a gp3 volume with its default throughput of just 125 MiB/s. As I found in [earlier experiments](https://www.robinlinacre.com/optimising_duckdb_performance_large_ec2_instances/), increasing provisioned EBS throughput can make a substantial difference to DuckDB performance.
+The particularly poor performance of EBS here is likely due to my use of a gp3 volume with its default throughput of just 125 MiB/s. As I found in [earlier experiments](https://www.robinlinacre.com/optimising_duckdb_performance_large_ec2_instances/), increasing provisioned EBS throughput can make a substantial difference to DuckDB performance.
 
 It's difficult to predict in advance whether queries will spill to disk. I measured the amounts above in separate runs using `EXPLAIN (ANALYZE, FORMAT JSON)`, which reports `system.total_bytes_spilled` in DuckDB 2.0.1.
 
@@ -206,6 +204,8 @@ I compared four machines with 64 vCPUs and 256 GiB of RAM each. AMD was fastest 
 | Spot cost per 1,000 runs | \$13.32 | \$11.60 | **\$10.41** | \$24.50 |
 
 <div class="table-note">DuckDB 2.0.1 · 64 threads · Sum of query medians over four warm runs each. No spill in the separate profiles. Costs are for 1,000 runs of all 37 queries, excluding setup and storage. Frankfurt prices on 28 December 2026, averaging Spot prices across three availability zones. <a href={cpuComparisonUrl} download="cpu-comparison.csv">Timings and hourly rates (CSV)</a>.</div>
+
+Whilst AMD is fastest here, the `m8a.16xlarge` has no SSD, hence my central recommendation of the `m9gd.16xlarge`.
 
 One reason the vCPU count can be misleading is hyperthreading.  On the Intel machine, two vCPUs share a physical core.  On these AMD and Graviton machines, there is one physical core per vCPU.
 
@@ -411,7 +411,7 @@ I'd also check where DuckDB is writing its temporary files.  In the [171s exampl
 
 ## Detailed results, research-ready dataset and methodology
 
-You can explore the individual queries below.  Select a cell to see the timings for each pass, or download the underlying data as a CSV.
+Compare thread counts on one machine, or select **EC2 machines** to compare time and cost across four machines at 64 threads. Select a cell to inspect the timings, or download the underlying data as a CSV.
 
 <QueryScaling study="synthetic" title="15 synthetic queries" followups client:visible />
 
