@@ -1,0 +1,72 @@
+---
+const roles = ['data scientist', 'software developer', 'data engineer', 'dad', 'economist'];
+---
+
+<span id="about-roles" data-roles={JSON.stringify(roles)}>
+  <span class="list">a {new Intl.ListFormat('en-US').format(roles)}.</span>
+  <span class="animated" aria-hidden="true" hidden><span class="article">a</span> <span class="role"></span>.</span>
+</span>
+
+<style>
+  .animated:not([hidden]) {
+    /* Keep the line break stable while the role changes. */
+    display: inline-block;
+    min-width: 22ch;
+  }
+
+  .role {
+    color: #008000;
+    background: yellow;
+  }
+
+  .role::after {
+    content: '|';
+    animation: blink 1s step-end infinite;
+  }
+
+  @keyframes blink {
+    50% { opacity: 0; }
+  }
+</style>
+
+<script>
+  const root = document.querySelector<HTMLElement>('#about-roles')!;
+  const roles: string[] = JSON.parse(root.dataset.roles!);
+  const list = root.querySelector('.list')!;
+  const animated = root.querySelector<HTMLElement>('.animated')!;
+  const article = root.querySelector('.article')!;
+  const role = root.querySelector('.role')!;
+  const reducedMotion = matchMedia('(prefers-reduced-motion: reduce)');
+  let timer: number;
+
+  function start() {
+    clearTimeout(timer);
+    animated.hidden = reducedMotion.matches;
+    list.classList.toggle('sr-only', !reducedMotion.matches);
+    if (reducedMotion.matches) return;
+
+    let index = 0;
+    let length = roles[0].length;
+    let deleting = false;
+
+    function tick() {
+      const word = roles[index];
+      article.textContent = word === 'economist' && length > 0 ? 'an' : 'a';
+      role.textContent = word.slice(0, length);
+      if (length === word.length) {
+        deleting = true;
+      } else if (length === 0) {
+        deleting = false;
+        index = (index + 1) % roles.length;
+      }
+      const delay = length === word.length ? 1500 : deleting ? 50 : 80;
+      length += deleting ? -1 : 1;
+      timer = window.setTimeout(tick, delay);
+    }
+
+    tick();
+  }
+
+  reducedMotion.addEventListener('change', start);
+  start();
+</script>
