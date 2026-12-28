@@ -1,0 +1,684 @@
+<!DOCTYPE html><html lang="en"> <head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>What size EC2 machine should I use for DuckDB? | Robin Linacre&#39;s blog</title><meta name="description" content="How to choose an EC2 instance for DuckDB 2.0, based on thousands of benchmarks with up to 60 billion rows"><link rel="canonical" href="https://www.robinlinacre.com/duckdb_2_ec2_scaling/"><link rel="icon" href="/favicon.png" type="image/png"><meta property="og:title" content="What size EC2 machine should I use for DuckDB? | Robin Linacre's blog"><meta property="og:description" content="How to choose an EC2 instance for DuckDB 2.0, based on thousands of benchmarks with up to 60 billion rows"><meta property="og:type" content="article"><meta property="og:url" content="https://www.robinlinacre.com/duckdb_2_ec2_scaling/"><meta property="article:published_time" content="2026-12-19T00:00:00.000Z"><meta property="article:modified_time" content="2026-12-28T00:00:00.000Z"><meta name="twitter:card" content="summary"><script>(function(){const googleAnalyticsId = "G-94373ZKHEE";
+const analyticsHosts = ["www.robinlinacre.com","robinlinacre.com"];
+
+      if (analyticsHosts.includes(window.location.hostname)) {
+        window.dataLayer = window.dataLayer || [];
+        window.gtag = function gtag() {
+          window.dataLayer.push(arguments);
+        };
+        window.gtag('js', new Date());
+        window.gtag('config', googleAnalyticsId, { anonymize_ip: true });
+
+        var script = document.createElement('script');
+        script.async = true;
+        script.src = 'https://www.googletagmanager.com/gtag/js?id=' + encodeURIComponent(googleAnalyticsId);
+        document.head.appendChild(script);
+      }
+    })();</script><link rel="stylesheet" href="/_astro/BaseLayout.L9IzkdeF.css"><link rel="stylesheet" href="/_astro/duckdb_2_ec2_scaling.Dbf1V80a.css"></head> <body> <div class="site-shell"> <header class="site-header"> <div class="site-header-row"> <a href="/" class="wordmark shimmer-text">&gt;robinlinacre</a> <nav class="header-nav" aria-label="Main navigation"> <a class="responsive-nav-link" href="/about" aria-label="About"> <span class="nav-text">About</span> <span class="nav-icon" aria-hidden="true"> <svg viewBox="0 0 512 512"> <path d="M256 8C119.043 8 8 119.083 8 256c0 136.997 111.043 248 248 248s248-111.003 248-248C504 119.083 392.957 8 256 8zm0 110c23.196 0 42 18.804 42 42s-18.804 42-42 42-42-18.804-42-42 18.804-42 42-42zm56 254c0 6.627-5.373 12-12 12h-88c-6.627 0-12-5.373-12-12v-24c0-6.627 5.373-12 12-12h12v-64h-12c-6.627 0-12-5.373-12-12v-24c0-6.627 5.373-12 12-12h64c6.627 0 12 5.373 12 12v100h12c6.627 0 12 5.373 12 12v24z"></path> </svg> </span> </a> <a class="responsive-nav-link nav-projects" href="/projects/" aria-label="Projects"> <span class="nav-text">Projects</span> <span class="nav-icon" aria-hidden="true"> <svg viewBox="0 0 448 512"> <path d="M160 80c0 32.8-19.7 61-48 73.3v205.4c28.3 12.3 48 40.5 48 73.3c0 44.2-35.8 80-80 80S0 476.2 0 432c0-32.8 19.7-61 48-73.3V153.3C19.7 141 0 112.8 0 80C0 35.8 35.8 0 80 0s80 35.8 80 80zm288 0c0 32.8-19.7 61-48 73.3V208c0 44.2-35.8 80-80 80H160v-64h160c8.8 0 16-7.2 16-16v-54.7C307.7 141 288 112.8 288 80c0-44.2 35.8-80 80-80s80 35.8 80 80zM80 104a24 24 0 1 0 0-48a24 24 0 1 0 0 48zm288 0a24 24 0 1 0 0-48a24 24 0 1 0 0 48zM80 456a24 24 0 1 0 0-48a24 24 0 1 0 0 48z"></path> </svg> </span> </a> <a class="responsive-nav-link" href="/probabilistic_linkage/" aria-label="Probabilistic record linkage"> <span class="nav-text">Record linkage</span> <span class="nav-icon" aria-hidden="true"> <img src="/images/splink_icon.png" alt="" class="linkage-icon" width="200" height="200" loading="eager"> </span> </a> <a class="icon-link" href="https://twitter.com/robinlinacre" rel="noopener noreferrer" target="_blank" aria-label="Twitter"> <svg viewBox="0 0 512 512" aria-hidden="true"> <path d="M459.37 151.716c.325 4.548.325 9.097.325 13.645 0 138.72-105.583 298.558-298.558 298.558-59.452 0-114.68-17.219-161.137-47.106 8.447.974 16.568 1.299 25.34 1.299 49.055 0 94.213-16.568 130.274-44.832-46.132-.975-84.792-31.188-98.112-72.772 6.498.974 12.995 1.624 19.818 1.624 9.421 0 18.843-1.3 27.614-3.573-48.081-9.747-84.143-51.98-84.143-102.985v-1.299c13.969 7.797 30.214 12.67 47.431 13.319-28.264-18.843-46.781-51.005-46.781-87.391 0-19.492 5.197-37.36 14.294-52.954 51.655 63.675 129.3 105.258 216.365 109.807-1.624-7.797-2.599-15.918-2.599-24.04 0-57.828 46.782-104.934 104.934-104.934 30.213 0 57.502 12.67 76.67 33.137 23.715-4.548 46.456-13.32 66.599-25.34-7.798 24.366-24.366 44.833-46.132 57.827 21.117-2.273 41.584-8.122 60.426-16.243-14.292 20.791-32.161 39.308-52.628 54.253z"></path> </svg> <span class="sr-only">Twitter</span> </a> <a class="icon-link nav-github" href="https://github.com/robinl" rel="noopener noreferrer" target="_blank" aria-label="GitHub"> <svg viewBox="0 0 496 512" aria-hidden="true"> <path d="M165.9 397.4c0 2-2.3 3.6-5.2 3.6-3.3.3-5.6-1.3-5.6-3.6 0-2 2.3-3.6 5.2-3.6 3-.3 5.6 1.3 5.6 3.6zm-31.1-4.5c-.7 2 1.3 4.3 4.3 4.9 2.6 1 5.6 0 6.2-2s-1.3-4.3-4.3-5.2c-2.6-.7-5.5.3-6.2 2.3zm44.2-1.7c-2.9.7-4.9 2.6-4.6 4.9.3 2 2.9 3.3 5.9 2.6 2.9-.7 4.9-2.6 4.6-4.6-.3-1.9-3-3.2-5.9-2.9zM244.8 8C106.1 8 0 113.3 0 252c0 110.9 69.8 205.8 169.5 239.2 12.8 2.3 17.3-5.6 17.3-12.1 0-6.2-.3-40.4-.3-61.4 0 0-70 15-84.7-29.8 0 0-11.4-29.1-27.8-36.6 0 0-22.9-15.7 1.6-15.4 0 0 24.9 2 38.6 25.8 21.9 38.6 58.6 27.5 72.9 20.9 2.3-16 8.8-27.1 16-33.7-55.9-6.2-112.3-14.3-112.3-110.5 0-27.5 7.6-41.3 23.6-58.9-2.6-6.5-11.1-33.3 2.6-67.9 20.9-6.5 69 27 69 27 20-5.6 41.5-8.5 62.8-8.5s42.8 2.9 62.8 8.5c0 0 48.1-33.6 69-27 13.7 34.7 5.2 61.4 2.6 67.9 16 17.7 25.8 31.5 25.8 58.9 0 96.5-58.9 104.2-114.8 110.5 9.2 7.9 17 22.9 17 46.4 0 33.7-.3 75.4-.3 83.6 0 6.5 4.6 14.4 17.3 12.1C428.2 457.8 496 362.9 496 252 496 113.3 383.5 8 244.8 8zM97.2 352.9c-1.3 1-1 3.3.7 5.2 1.6 1.6 3.9 2.3 5.2 1 1.3-1 1-3.3-.7-5.2-1.6-1.6-3.9-2.3-5.2-1zm-10.8-8.1c-.7 1.3.3 2.9 2.3 3.9 1.6 1 3.6.7 4.3-.7.7-1.3-.3-2.9-2.3-3.9-2-.6-3.6-.3-4.3.7zm32.4 35.6c-1.6 1.3-1 4.3 1.3 6.2 2.3 2.3 5.2 2.6 6.5 1 1.3-1.3.7-4.3-1.3-6.2-2.2-2.3-5.2-2.6-6.5-1zm-11.4-14.7c-1.6 1-1.6 3.6 0 5.9 1.6 2.3 4.3 3.3 5.6 2.3 1.6-1.3 1.6-3.9 0-6.2-1.4-2.3-4-3.3-5.6-2z"></path> </svg> <span class="sr-only">GitHub</span> </a> <a class="icon-link" href="https://www.linkedin.com/in/robinlinacre" rel="noopener noreferrer" target="_blank" aria-label="LinkedIn"> <svg viewBox="0 0 448 512" aria-hidden="true"> <path d="M416 32H31.9C14.3 32 0 46.5 0 64.3v383.4C0 465.5 14.3 480 31.9 480H416c17.6 0 32-14.5 32-32.3V64.3c0-17.8-14.4-32.3-32-32.3zM135.4 416H69V202.2h66.5V416zm-33.2-243c-21.3 0-38.5-17.3-38.5-38.5S80.9 96 102.2 96c21.2 0 38.5 17.3 38.5 38.5 0 21.3-17.2 38.5-38.5 38.5zm282.1 243h-66.4V312c0-24.8-.5-56.7-34.5-56.7-34.6 0-39.9 27-39.9 54.9V416h-66.4V202.2h63.7v29.2h.9c8.9-16.8 30.6-34.5 62.9-34.5 67.2 0 79.7 44.3 79.7 101.9V416z"></path> </svg> <span class="sr-only">LinkedIn</span> </a> <a class="icon-link nav-bluesky" href="https://bsky.app/profile/robinlinacre.bsky.social" rel="noopener noreferrer" target="_blank" aria-label="Bluesky"> <svg viewBox="0 0 24 24" aria-hidden="true"> <path d="M12 11.3884C11.0942 9.62673 8.62833 6.34423 6.335 4.7259C4.13833 3.17506 3.30083 3.4434 2.75167 3.69256C2.11583 3.9784 2 4.95506 2 5.52839C2 6.10339 2.315 10.2367 2.52 10.9276C3.19917 13.2076 5.61417 13.9776 7.83917 13.7309C4.57917 14.2142 1.68333 15.4017 5.48083 19.6292C9.65833 23.9542 11.2058 18.7017 12 16.0392C12.7942 18.7017 13.7083 23.7651 18.4442 19.6292C22 16.0392 19.4208 14.2142 16.1608 13.7309C18.3858 13.9784 20.8008 13.2076 21.48 10.9276C21.685 10.2376 22 6.10256 22 5.52923C22 4.95423 21.8842 3.97839 21.2483 3.6909C20.6992 3.44256 19.8617 3.17423 17.665 4.72423C15.3717 6.34506 12.9058 9.62756 12 11.3884Z"></path> </svg> <span class="sr-only">Bluesky</span> </a> </nav> </div> <hr class="site-rule"> </header> <main>  <article class="prose">  <p class="post-meta"> Originally posted: 2026-12-19.  Last updated: 2026-12-28.  View source code for this page <a href="https://github.com/RobinL/robinl.github.io/blob/dev/src/content/posts/duckdb_2_ec2_scaling.mdx" target="_blank" rel="noopener noreferrer">here.</a> </p>   <style>
+.prose th + th, .prose td + td { padding-left: 0.65em; }
+.prose table { font-variant-numeric: tabular-nums; }
+@media (max-width: 42rem) {
+  .prose table { display: block; overflow-x: auto; font-size: 0.8rem; }
+}
+.prose .post-toc {
+  margin: 1.25rem 0 1.5rem;
+  padding: 0.85rem 1.1rem;
+  border: 1px solid var(--soft-line);
+  border-radius: var(--radius);
+  background: var(--panel);
+}
+.prose .post-toc-title {
+  margin: 0 0 0.45rem;
+  color: var(--heading);
+  font-family: var(--font-serif);
+  font-size: 1rem;
+  font-weight: 600;
+}
+.prose .post-toc ul {
+  margin: 0;
+  padding-left: 0.9rem;
+  list-style: none;
+}
+.prose .post-toc > ul {
+  padding-left: 0;
+}
+.prose .post-toc li {
+  margin: 0.2rem 0;
+  font-size: 0.9rem;
+  line-height: 1.4;
+}
+.prose .post-toc > ul > li {
+  margin: 0.35rem 0;
+}
+.prose .post-toc > ul > li > a {
+  font-weight: 600;
+}
+.prose .post-toc ul ul {
+  margin-top: 0.18rem;
+  border-left: 1px solid var(--soft-line);
+  padding-left: 0.85rem;
+}
+.prose .table-note {
+  margin: -0.4rem 0 1.25rem;
+  font: 12px/1.5 system-ui, sans-serif;
+  color: #405973;
+}
+.prose .table-note p {
+  margin: 0;
+  font: inherit;
+  color: inherit;
+}
+</style>
+<h1 id="what-size-ec2-machine-should-i-use-for-duckdb"><a class="heading-anchor" href="#what-size-ec2-machine-should-i-use-for-duckdb">What size EC2 machine should I use for DuckDB?</a></h1>
+<nav class="post-toc" aria-label="Contents"><div class="post-toc-title">Contents</div><ul><li><a href="#summary">Summary</a></li><li><a href="#detailed-results">Detailed results</a><ul><li><a href="#key-metrics">Key metrics</a></li><li><a href="#how-much-does-data-volume-matter">How much does data volume matter?</a></li><li><a href="#how-much-does-the-query-type-matter">How much does the query type matter?</a></li><li><a href="#how-much-does-spilling-to-disk-matter">How much does spilling to disk matter?</a></li><li><a href="#how-much-does-cpu-type-matter">How much does CPU type matter?</a></li><li><a href="#how-much-does-duckdb-version-matter">How much does DuckDB version matter?</a></li><li><a href="#how-much-does-operating-system-matter">How much does operating system matter?</a></li></ul></li><li><a href="#other-interesting-observations">Other interesting observations</a></li><li><a href="#detailed-results-research-ready-dataset-and-methodology">Detailed results, research-ready dataset and methodology</a></li></ul></nav>
+<h2 id="summary"><a class="heading-anchor" href="#summary">Summary</a></h2>
+<p>I spent about $500 running thousands of benchmarks on a variety of EC2 machines to understand the best setup for DuckDB.</p>
+<p><strong>For workloads of a billion or more rows, I’d start with an <code>m9gd.16xlarge</code> (Graviton5 with 64 physical cores, 256 GiB of RAM and 3.8 TB of local NVMe SSD storage).</strong></p>
+<p>Additional cores often save little time and can even increase runtime. Additional RAM can make a dramatic difference if it prevents spilling to disk, and also helps DuckDB to keep frequently accessed data in memory.</p>
+<p>If spilling to disk was slowing things down, I’d try doubling the RAM to 512 GiB while keeping 64 cores (<code>r9gd.16xlarge</code> on Graviton5 or <code>r8a.16xlarge</code> on AMD). For even larger workloads, I’d try 64, 128 and 192 threads on a machine with 192 cores and 1,536 GiB of RAM (<code>r9gd.48xlarge</code> or <code>r8a.48xlarge</code>).</p>
+<p>Further summary findings are as follows:</p>
+<ul>
+<li>
+<p>Parallelising calculations comes at a cost. Using more threads generally increases <span class="definition-term" tabindex="0"><span class="definition-label">total CPU time</span><span class="definition-tooltip" role="tooltip"><span class="definition-paragraph"><strong>Total CPU time</strong> is the sum of active work across all CPU threads (e.g. 4 threads working for 10 seconds = 40 CPU seconds).</span>
+<span class="definition-paragraph"><strong>Wall time</strong> is the actual clock time you wait for the result (10 seconds in that example). Adding threads can cut wall time while increasing total CPU time due to coordination overhead.</span></span></span> and can substantially increase memory requirements, even when it reduces wall time.</p>
+</li>
+<li>
+<p>Some queries are better suited to high thread counts than others. Independent CPU-intensive calculations and joins to large lookup tables scale much better than simple aggregations and joins to small lookup tables.</p>
+</li>
+<li>
+<p>I usually saw little benefit from going beyond 64 threads on datasets of fewer than a billion rows. Even on larger datasets, returns often diminished quickly.</p>
+</li>
+<li>
+<p>When queries spill to disk, adding RAM can make a much bigger difference than adding CPU cores.</p>
+</li>
+<li>
+<p>Of the four machines I compared with 64 vCPUs and 256 GiB of RAM, AMD was fastest and cheapest per run On-Demand. Graviton5 was cheapest on Spot. Intel was a lot more expensive.</p>
+</li>
+<li>
+<p>Windows was substantially slower than Linux on the same EC2 instance types, particularly when running DuckDB from Python.</p>
+</li>
+</ul>
+<p>The following example illustrates some of these tradeoffs. Running the same queries with 384 threads took longer than running them with 32 threads, despite using six times as much CPU time.</p>
+<section class="field-guide fg-rep" aria-label="Representative example: Sum of all 22 TPC-H SF 100 queries" style="--fg-columns:10"><div class="fg-caption">DuckDB threads</div><div class="fg-line fg-head"><span></span><span>1</span><span>2</span><span>4</span><span>8</span><span>16</span><span>32</span><span>64</span><span>128</span><span>192</span><span>384</span></div><div class="fg-line fg-rep-row"><span>Wall time</span><span class="fg-cell" title="1 thread (64 vCPU): 158.95 s wall time">159s</span><span class="fg-cell" title="2 threads (64 vCPU): 86.03 s wall time">86.0s</span><span class="fg-cell" title="4 threads (64 vCPU): 40.20 s wall time">40.2s</span><span class="fg-cell" title="8 threads (64 vCPU): 20.33 s wall time">20.3s</span><span class="fg-cell" title="16 threads (64 vCPU): 10.76 s wall time">10.8s</span><span class="fg-cell" title="32 threads (64 vCPU): 6.15 s wall time">6.15s</span><span class="fg-cell" title="64 threads (64 vCPU): 5.27 s wall time">5.27s</span><span class="fg-cell" title="128 threads (384 vCPU): 5.08 s wall time">5.08s</span><span class="fg-cell" title="192 threads (384 vCPU): 5.33 s wall time">5.33s</span><span class="fg-cell" title="384 threads (384 vCPU): 6.75 s wall time">6.75s</span></div><div class="fg-line fg-rep-row"><span>Total CPU time</span><span class="fg-cell" title="1 thread (64 vCPU): 158.9 CPU seconds">159s</span><span class="fg-cell" title="2 threads (64 vCPU): 171.5 CPU seconds">172s</span><span class="fg-cell" title="4 threads (64 vCPU): 159.2 CPU seconds">159s</span><span class="fg-cell" title="8 threads (64 vCPU): 159.0 CPU seconds">159s</span><span class="fg-cell" title="16 threads (64 vCPU): 164.1 CPU seconds">164s</span><span class="fg-cell" title="32 threads (64 vCPU): 175.1 CPU seconds">175s</span><span class="fg-cell" title="64 threads (64 vCPU): 283.3 CPU seconds">283s</span><span class="fg-cell" title="128 threads (384 vCPU): 426.4 CPU seconds">426s</span><span class="fg-cell" title="192 threads (384 vCPU): 600.7 CPU seconds">601s</span><span class="fg-cell" title="384 threads (384 vCPU): 1058.8 CPU seconds">1,059s</span></div><div class="fg-line fg-rep-row"><span>Speed-up vs 1</span><span class="fg-cell" title="1 thread (64 vCPU): 1.00× vs 1 thread">1×</span><span class="fg-cell" title="2 threads (64 vCPU): 1.85× vs 1 thread">1.8×</span><span class="fg-cell" title="4 threads (64 vCPU): 3.95× vs 1 thread">4×</span><span class="fg-cell" title="8 threads (64 vCPU): 7.82× vs 1 thread">7.8×</span><span class="fg-cell" title="16 threads (64 vCPU): 14.78× vs 1 thread">15×</span><span class="fg-cell" title="32 threads (64 vCPU): 25.86× vs 1 thread">26×</span><span class="fg-cell" title="64 threads (64 vCPU): 30.19× vs 1 thread">30×</span><span class="fg-cell" title="128 threads (384 vCPU): 31.26× vs 1 thread">31×</span><span class="fg-cell" title="192 threads (384 vCPU): 29.81× vs 1 thread">30×</span><span class="fg-cell" title="384 threads (384 vCPU): 23.54× vs 1 thread">24×</span></div><div class="fg-line fg-rep-row"><span>Scaling efficiency</span><span class="fg-cell" title="1 thread (64 vCPU): 100% scaling efficiency">100%</span><span class="fg-cell" title="2 threads (64 vCPU): 92% scaling efficiency">92%</span><span class="fg-cell" title="4 threads (64 vCPU): 99% scaling efficiency">99%</span><span class="fg-cell" title="8 threads (64 vCPU): 98% scaling efficiency">98%</span><span class="fg-cell" title="16 threads (64 vCPU): 92% scaling efficiency">92%</span><span class="fg-cell" title="32 threads (64 vCPU): 81% scaling efficiency">81%</span><span class="fg-cell" title="64 threads (64 vCPU): 47% scaling efficiency">47%</span><span class="fg-cell" title="128 threads (384 vCPU): 24% scaling efficiency">24%</span><span class="fg-cell" title="192 threads (384 vCPU): 16% scaling efficiency">16%</span><span class="fg-cell" title="384 threads (384 vCPU): 6% scaling efficiency">6%</span></div><div class="fg-note">DuckDB 2.0.1 · All 22 TPC-H queries at scale factor <!-- -->100<!-- --> (~600m <code>lineitem</code> rows, 29.5 GB database). Each query was warmed up before timing. I used 64 vCPUs (<code>m8id.16xlarge</code>) for 1–64 threads and 384 vCPUs (<code>r8id.96xlarge</code>) for 128–384 threads.</div></section>
+<h2 id="detailed-results"><a class="heading-anchor" href="#detailed-results">Detailed results</a></h2>
+<h3 id="key-metrics"><a class="heading-anchor" href="#key-metrics">Key metrics</a></h3>
+<p>To describe the results in more detail I’ll concentrate on the following key metrics:</p>
+<ul>
+<li><strong>Wall time</strong>: how long you actually wait for the result.</li>
+<li><strong>Total CPU time</strong>: sum of active CPU time (e.g. 4 threads working for 10 seconds = 40 CPU seconds).</li>
+<li><strong>Scaling efficiency</strong>: speed-up divided by the increase in threads. 100% implies linear scaling. Lower percentages reflect diminishing returns.</li>
+</ul>
+<h3 id="how-much-does-data-volume-matter"><a class="heading-anchor" href="#how-much-does-data-volume-matter">How much does data volume matter?</a></h3>
+<p>Scaling efficiency is generally substantially higher on bigger datasets.</p>
+<p>On small datasets, increasing threads beyond 32 often increases wall time.</p>
+<p>The results are sensitive to the type of query.  Grouping by 1m distinct products scales well, especially on large datasets.  A simple <code>sum()</code> showed little benefit beyond 64 threads, even at 16 billion rows.</p>
+<p>You can explore this further in the following interactive table:</p>
+<style>astro-island,astro-slot,astro-static-slot{display:contents}</style><script>(()=>{var a=(s,i,o)=>{let r=async()=>{await(await s())()},t=typeof i.value=="object"?i.value:void 0,c={rootMargin:t==null?void 0:t.rootMargin},n=new IntersectionObserver(e=>{for(let l of e)if(l.isIntersecting){n.disconnect(),r();break}},c);for(let e of o.children)n.observe(e)};(self.Astro||(self.Astro={})).visible=a;window.dispatchEvent(new Event("astro:visible"));})();</script><script>(()=>{var A=Object.defineProperty;var g=(i,o,a)=>o in i?A(i,o,{enumerable:!0,configurable:!0,writable:!0,value:a}):i[o]=a;var d=(i,o,a)=>g(i,typeof o!="symbol"?o+"":o,a);{let i={0:t=>m(t),1:t=>a(t),2:t=>new RegExp(t),3:t=>new Date(t),4:t=>new Map(a(t)),5:t=>new Set(a(t)),6:t=>BigInt(t),7:t=>new URL(t),8:t=>new Uint8Array(t),9:t=>new Uint16Array(t),10:t=>new Uint32Array(t),11:t=>Number.POSITIVE_INFINITY*t},o=t=>{let[l,e]=t;return l in i?i[l](e):void 0},a=t=>t.map(o),m=t=>typeof t!="object"||t===null?t:Object.fromEntries(Object.entries(t).map(([l,e])=>[l,o(e)]));class y extends HTMLElement{constructor(){super(...arguments);d(this,"Component");d(this,"hydrator");d(this,"hydrate",async()=>{var b;if(!this.hydrator||!this.isConnected)return;let e=(b=this.parentElement)==null?void 0:b.closest("astro-island[ssr]");if(e){e.addEventListener("astro:hydrate",this.hydrate,{once:!0});return}let c=this.querySelectorAll("astro-slot"),n={},h=this.querySelectorAll("template[data-astro-template]");for(let r of h){let s=r.closest(this.tagName);s!=null&&s.isSameNode(this)&&(n[r.getAttribute("data-astro-template")||"default"]=r.innerHTML,r.remove())}for(let r of c){let s=r.closest(this.tagName);s!=null&&s.isSameNode(this)&&(n[r.getAttribute("name")||"default"]=r.innerHTML)}let p;try{p=this.hasAttribute("props")?m(JSON.parse(this.getAttribute("props"))):{}}catch(r){let s=this.getAttribute("component-url")||"<unknown>",v=this.getAttribute("component-export");throw v&&(s+=` (export ${v})`),console.error(`[hydrate] Error parsing props for component ${s}`,this.getAttribute("props"),r),r}let u;await this.hydrator(this)(this.Component,p,n,{client:this.getAttribute("client")}),this.removeAttribute("ssr"),this.dispatchEvent(new CustomEvent("astro:hydrate"))});d(this,"unmount",()=>{this.isConnected||this.dispatchEvent(new CustomEvent("astro:unmount"))})}disconnectedCallback(){document.removeEventListener("astro:after-swap",this.unmount),document.addEventListener("astro:after-swap",this.unmount,{once:!0})}connectedCallback(){if(!this.hasAttribute("await-children")||document.readyState==="interactive"||document.readyState==="complete")this.childrenConnectedCallback();else{let e=()=>{document.removeEventListener("DOMContentLoaded",e),c.disconnect(),this.childrenConnectedCallback()},c=new MutationObserver(()=>{var n;((n=this.lastChild)==null?void 0:n.nodeType)===Node.COMMENT_NODE&&this.lastChild.nodeValue==="astro:end"&&(this.lastChild.remove(),e())});c.observe(this,{childList:!0}),document.addEventListener("DOMContentLoaded",e)}}async childrenConnectedCallback(){let e=this.getAttribute("before-hydration-url");e&&await import(e),this.start()}async start(){let e=JSON.parse(this.getAttribute("opts")),c=this.getAttribute("client");if(Astro[c]===void 0){window.addEventListener(`astro:${c}`,()=>this.start(),{once:!0});return}try{await Astro[c](async()=>{let n=this.getAttribute("renderer-url"),[h,{default:p}]=await Promise.all([import(this.getAttribute("component-url")),n?import(n):()=>()=>{}]),u=this.getAttribute("component-export")||"default";if(!u.includes("."))this.Component=h[u];else{this.Component=h;for(let f of u.split("."))this.Component=this.Component[f]}return this.hydrator=p,this.hydrate},e,this)}catch(n){console.error(`[astro-island] Error hydrating ${this.getAttribute("component-url")}`,n)}}attributeChangedCallback(){this.hydrate()}}d(y,"observedAttributes",["props"]),customElements.get("astro-island")||customElements.define("astro-island",y)}})();</script><astro-island uid="ZL8I4D" prefix="r10" component-url="/_astro/DataVolumeExample.phl8Qz1H.js" component-export="default" renderer-url="/_astro/client.CIP9Mb6m.js" props="{}" ssr client="visible" opts="{&quot;name&quot;:&quot;DataVolumeExample&quot;,&quot;value&quot;:true}" await-children><section class="field-guide fg-rep fg-vol" aria-label="Scaling efficiency by data volume and thread count: All 22 TPC-H queries" style="--fg-columns:5"><div class="fg-select" role="group" aria-label="Query"><button type="button" aria-pressed="true">All 22 TPC-H queries</button><button type="button" aria-pressed="false">Group by 1m products</button><button type="button" aria-pressed="false">Simple SUM()</button></div><div class="fg-select" role="group" aria-label="Metric"><button type="button" aria-pressed="true">Scaling efficiency</button><button type="button" aria-pressed="false">Wall time</button></div><div class="fg-caption">DuckDB threads</div><div class="fg-line fg-head"><span>Scale factor</span><span>32</span><span>64</span><span>128</span><span>192</span><span>384</span></div><div class="fg-line fg-rep-row"><span>SF 1 (~6m)</span><span class="fg-cell fg-coded" style="background-color:#116353;color:#fff" title="SF 1 (~6m), 32 threads: 100% scaling efficiency vs 32 threads (0.306 s)">100<!-- -->%</span><span class="fg-cell fg-coded" style="background-color:#fac48e;color:#17344b" title="SF 1 (~6m), 64 threads: 48% scaling efficiency vs 32 threads (0.321 s)">48<!-- -->%</span><span class="fg-cell fg-coded" style="background-color:#e99067;color:#17344b" title="SF 1 (~6m), 128 threads: 20% scaling efficiency vs 32 threads (0.386 s)">20<!-- -->%</span><span class="fg-cell fg-coded" style="background-color:#ad3835;color:#fff" title="SF 1 (~6m), 192 threads: 13% scaling efficiency vs 32 threads (0.401 s)">13<!-- -->%</span><span class="fg-cell fg-coded" style="background-color:#ad3835;color:#fff" title="SF 1 (~6m), 384 threads: 6% scaling efficiency vs 32 threads (0.428 s)">6<!-- -->%</span></div><div class="fg-line fg-rep-row"><span>SF 10 (~60m)</span><span class="fg-cell fg-coded" style="background-color:#116353;color:#fff" title="SF 10 (~60m), 32 threads: 100% scaling efficiency vs 32 threads (1.002 s)">100<!-- -->%</span><span class="fg-cell fg-coded" style="background-color:#fac48e;color:#17344b" title="SF 10 (~60m), 64 threads: 51% scaling efficiency vs 32 threads (0.990 s)">51<!-- -->%</span><span class="fg-cell fg-coded" style="background-color:#e99067;color:#17344b" title="SF 10 (~60m), 128 threads: 20% scaling efficiency vs 32 threads (1.229 s)">20<!-- -->%</span><span class="fg-cell fg-coded" style="background-color:#ad3835;color:#fff" title="SF 10 (~60m), 192 threads: 12% scaling efficiency vs 32 threads (1.397 s)">12<!-- -->%</span><span class="fg-cell fg-coded" style="background-color:#ad3835;color:#fff" title="SF 10 (~60m), 384 threads: 4% scaling efficiency vs 32 threads (1.883 s)">4<!-- -->%</span></div><div class="fg-line fg-rep-row"><span>SF 100 (~600m)</span><span class="fg-cell fg-coded" style="background-color:#116353;color:#fff" title="SF 100 (~600m), 32 threads: 100% scaling efficiency vs 32 threads (6.731 s)">100<!-- -->%</span><span class="fg-cell fg-coded" style="background-color:#fac48e;color:#17344b" title="SF 100 (~600m), 64 threads: 59% scaling efficiency vs 32 threads (5.705 s)">59<!-- -->%</span><span class="fg-cell fg-coded" style="background-color:#e99067;color:#17344b" title="SF 100 (~600m), 128 threads: 33% scaling efficiency vs 32 threads (5.084 s)">33<!-- -->%</span><span class="fg-cell fg-coded" style="background-color:#e99067;color:#17344b" title="SF 100 (~600m), 192 threads: 21% scaling efficiency vs 32 threads (5.332 s)">21<!-- -->%</span><span class="fg-cell fg-coded" style="background-color:#ad3835;color:#fff" title="SF 100 (~600m), 384 threads: 8% scaling efficiency vs 32 threads (6.754 s)">8<!-- -->%</span></div><div class="fg-line fg-rep-row"><span>SF 1,000 (~6bn)</span><span class="fg-cell fg-coded" style="background-color:#116353;color:#fff" title="SF 1,000 (~6bn), 32 threads: 100% scaling efficiency vs 32 threads (82.102 s)">100<!-- -->%</span><span class="fg-cell fg-coded" style="background-color:#f6e6c7;color:#17344b" title="SF 1,000 (~6bn), 64 threads: 69% scaling efficiency vs 32 threads (59.318 s)">69<!-- -->%</span><span class="fg-cell fg-coded" style="background-color:#fac48e;color:#17344b" title="SF 1,000 (~6bn), 128 threads: 43% scaling efficiency vs 32 threads (47.592 s)">43<!-- -->%</span><span class="fg-cell fg-coded" style="background-color:#e99067;color:#17344b" title="SF 1,000 (~6bn), 192 threads: 28% scaling efficiency vs 32 threads (48.953 s)">28<!-- -->%</span><span class="fg-cell fg-coded" style="background-color:#ad3835;color:#fff" title="SF 1,000 (~6bn), 384 threads: 14% scaling efficiency vs 32 threads (50.619 s)">14<!-- -->%</span></div><div class="fg-line fg-rep-row"><span>SF 10,000 (~60bn)</span><span class="fg-cell fg-coded" style="background-color:#116353;color:#fff" title="SF 10,000 (~60bn), 32 threads: 100% scaling efficiency vs 32 threads (1487.816 s)">100<!-- -->%</span><span class="fg-cell fg-coded" style="background-color:#116353;color:#fff" title="SF 10,000 (~60bn), 64 threads: 90% scaling efficiency vs 32 threads (826.705 s)">90<!-- -->%</span><span class="fg-cell fg-coded" style="background-color:#f6e6c7;color:#17344b" title="SF 10,000 (~60bn), 128 threads: 61% scaling efficiency vs 32 threads (604.948 s)">61<!-- -->%</span><span class="fg-cell fg-coded" style="background-color:#fac48e;color:#17344b" title="SF 10,000 (~60bn), 192 threads: 46% scaling efficiency vs 32 threads (539.668 s)">46<!-- -->%</span><span class="fg-cell fg-coded" style="background-color:#e99067;color:#17344b" title="SF 10,000 (~60bn), 384 threads: 25% scaling efficiency vs 32 threads (501.722 s)">25<!-- -->%</span></div><div class="fg-key"><span><i style="background-color:#116353"></i>90% or more</span><span><i style="background-color:#afe3d2"></i>75–89%</span><span><i style="background-color:#f6e6c7"></i>60–74%</span><span><i style="background-color:#fac48e"></i>40–59%</span><span><i style="background-color:#e99067"></i>20–39%</span><span><i style="background-color:#ad3835"></i>Below 20%</span></div><div class="fg-note">DuckDB 2.0.1 on 384 vCPUs (<code>r8id.96xlarge</code>) ·<!-- --> <!-- -->Scaling efficiency relative to 32 threads (100% = linear scaling).<!-- --> Row counts show approximate lineitem rows.</div></section><!--astro:end--></astro-island>
+<h3 id="how-much-does-the-query-type-matter"><a class="heading-anchor" href="#how-much-does-the-query-type-matter">How much does the query type matter?</a></h3>
+<p>There are dramatic differences in scaling behaviour depending on the type of query, even on very large datasets.  This is unsurprising. The work needed for some queries can be split into largely independent chunks, whereas others require a lot of coordination.</p>
+<p>This is shown in the following table:</p>
+<astro-island uid="KofKs" prefix="r11" component-url="/_astro/QueryTypeExample.CjHheSYV.js" component-export="default" renderer-url="/_astro/client.CIP9Mb6m.js" props="{}" ssr client="visible" opts="{&quot;name&quot;:&quot;QueryTypeExample&quot;,&quot;value&quot;:true}" await-children><section class="field-guide fg-rep fg-qtype" aria-label="Scaling efficiency by query type at 16bn rows" style="--fg-columns:5"><div class="fg-select" role="group" aria-label="Metric"><button type="button" aria-pressed="true">Scaling efficiency</button><button type="button" aria-pressed="false">Wall time</button></div><div class="fg-caption">DuckDB threads</div><div class="fg-line fg-head"><span>Query</span><span>32</span><span>64</span><span>128</span><span>192</span><span>384</span></div><div class="fg-subhead">Compute-heavy &amp; large lookups (scale to 192+ threads)</div><div class="fg-line fg-rep-row"><span class="fg-qlabel" tabindex="0" role="button" aria-pressed="false">Group by 1m products</span><span class="fg-cell fg-coded" style="background-color:#116353;color:#fff" title="Group by 1m products, 32 threads: 100% scaling efficiency vs 32 threads (29.156 s)">100<!-- -->%</span><span class="fg-cell fg-coded" style="background-color:#116353;color:#fff" title="Group by 1m products, 64 threads: 95% scaling efficiency vs 32 threads (15.285 s)">95<!-- -->%</span><span class="fg-cell fg-coded" style="background-color:#116353;color:#fff" title="Group by 1m products, 128 threads: 91% scaling efficiency vs 32 threads (8.002 s)">91<!-- -->%</span><span class="fg-cell fg-coded" style="background-color:#afe3d2;color:#17344b" title="Group by 1m products, 192 threads: 84% scaling efficiency vs 32 threads (5.763 s)">84<!-- -->%</span><span class="fg-cell fg-coded" style="background-color:#fac48e;color:#17344b" title="Group by 1m products, 384 threads: 40% scaling efficiency vs 32 threads (6.043 s)">40<!-- -->%</span></div><div class="fg-line fg-rep-row"><span class="fg-qlabel" tabindex="0" role="button" aria-pressed="false">Join 100m customers</span><span class="fg-cell fg-coded" style="background-color:#116353;color:#fff" title="Join 100m customers, 32 threads: 100% scaling efficiency vs 32 threads (34.036 s)">100<!-- -->%</span><span class="fg-cell fg-coded" style="background-color:#116353;color:#fff" title="Join 100m customers, 64 threads: 100% scaling efficiency vs 32 threads (17.035 s)">100<!-- -->%</span><span class="fg-cell fg-coded" style="background-color:#afe3d2;color:#17344b" title="Join 100m customers, 128 threads: 78% scaling efficiency vs 32 threads (10.868 s)">78<!-- -->%</span><span class="fg-cell fg-coded" style="background-color:#f6e6c7;color:#17344b" title="Join 100m customers, 192 threads: 73% scaling efficiency vs 32 threads (7.719 s)">73<!-- -->%</span><span class="fg-cell fg-coded" style="background-color:#fac48e;color:#17344b" title="Join 100m customers, 384 threads: 40% scaling efficiency vs 32 threads (7.175 s)">40<!-- -->%</span></div><div class="fg-line fg-rep-row"><span class="fg-qlabel" tabindex="0" role="button" aria-pressed="false">Jaro–Winkler similarity</span><span class="fg-cell fg-coded" style="background-color:#116353;color:#fff" title="Jaro–Winkler similarity, 32 threads: 100% scaling efficiency vs 32 threads (68.136 s)">100<!-- -->%</span><span class="fg-cell fg-coded" style="background-color:#116353;color:#fff" title="Jaro–Winkler similarity, 64 threads: 100% scaling efficiency vs 32 threads (34.192 s)">100<!-- -->%</span><span class="fg-cell fg-coded" style="background-color:#afe3d2;color:#17344b" title="Jaro–Winkler similarity, 128 threads: 85% scaling efficiency vs 32 threads (19.939 s)">85<!-- -->%</span><span class="fg-cell fg-coded" style="background-color:#f6e6c7;color:#17344b" title="Jaro–Winkler similarity, 192 threads: 65% scaling efficiency vs 32 threads (17.561 s)">65<!-- -->%</span><span class="fg-cell fg-coded" style="background-color:#e99067;color:#17344b" title="Jaro–Winkler similarity, 384 threads: 30% scaling efficiency vs 32 threads (19.200 s)">30<!-- -->%</span></div><div class="fg-subhead">Global shuffles &amp; wide groups (peak around 128–192 threads)</div><div class="fg-line fg-rep-row"><span class="fg-qlabel" tabindex="0" role="button" aria-pressed="false">Sort by amount</span><span class="fg-cell fg-coded" style="background-color:#116353;color:#fff" title="Sort by amount, 32 threads: 100% scaling efficiency vs 32 threads (96.787 s)">100<!-- -->%</span><span class="fg-cell fg-coded" style="background-color:#afe3d2;color:#17344b" title="Sort by amount, 64 threads: 89% scaling efficiency vs 32 threads (54.346 s)">89<!-- -->%</span><span class="fg-cell fg-coded" style="background-color:#f6e6c7;color:#17344b" title="Sort by amount, 128 threads: 73% scaling efficiency vs 32 threads (33.100 s)">73<!-- -->%</span><span class="fg-cell fg-coded" style="background-color:#fac48e;color:#17344b" title="Sort by amount, 192 threads: 47% scaling efficiency vs 32 threads (34.122 s)">47<!-- -->%</span><span class="fg-cell fg-coded" style="background-color:#ad3835;color:#fff" title="Sort by amount, 384 threads: 15% scaling efficiency vs 32 threads (52.460 s)">15<!-- -->%</span></div><div class="fg-line fg-rep-row"><span class="fg-qlabel" tabindex="0" role="button" aria-pressed="false">Group by 100m customers</span><span class="fg-cell fg-coded" style="background-color:#116353;color:#fff" title="Group by 100m customers, 32 threads: 100% scaling efficiency vs 32 threads (50.562 s)">100<!-- -->%</span><span class="fg-cell fg-coded" style="background-color:#fac48e;color:#17344b" title="Group by 100m customers, 64 threads: 56% scaling efficiency vs 32 threads (45.456 s)">56<!-- -->%</span><span class="fg-cell fg-coded" style="background-color:#fac48e;color:#17344b" title="Group by 100m customers, 128 threads: 40% scaling efficiency vs 32 threads (31.314 s)">40<!-- -->%</span><span class="fg-cell fg-coded" style="background-color:#e99067;color:#17344b" title="Group by 100m customers, 192 threads: 37% scaling efficiency vs 32 threads (22.725 s)">37<!-- -->%</span><span class="fg-cell fg-coded" style="background-color:#ad3835;color:#fff" title="Group by 100m customers, 384 threads: 10% scaling efficiency vs 32 threads (41.844 s)">10<!-- -->%</span></div><div class="fg-line fg-rep-row"><span class="fg-qlabel" tabindex="0" role="button" aria-pressed="false">Row number by customer</span><span class="fg-cell fg-coded" style="background-color:#116353;color:#fff" title="Row number by customer, 32 threads: 100% scaling efficiency vs 32 threads (149.901 s)">100<!-- -->%</span><span class="fg-cell fg-coded" style="background-color:#f6e6c7;color:#17344b" title="Row number by customer, 64 threads: 74% scaling efficiency vs 32 threads (101.504 s)">74<!-- -->%</span><span class="fg-cell fg-coded" style="background-color:#e99067;color:#17344b" title="Row number by customer, 128 threads: 39% scaling efficiency vs 32 threads (95.197 s)">39<!-- -->%</span><span class="fg-cell fg-coded" style="background-color:#e99067;color:#17344b" title="Row number by customer, 192 threads: 20% scaling efficiency vs 32 threads (123.442 s)">20<!-- -->%</span><span class="fg-cell fg-coded" style="background-color:#ad3835;color:#fff" title="Row number by customer, 384 threads: 8% scaling efficiency vs 32 threads (165.286 s)">8<!-- -->%</span></div><div class="fg-subhead">Fast scans &amp; small lookups (peak by 64 threads)</div><div class="fg-line fg-rep-row"><span class="fg-qlabel" tabindex="0" role="button" aria-pressed="false">Group by 100 categories</span><span class="fg-cell fg-coded" style="background-color:#116353;color:#fff" title="Group by 100 categories, 32 threads: 100% scaling efficiency vs 32 threads (1.859 s)">100<!-- -->%</span><span class="fg-cell fg-coded" style="background-color:#116353;color:#fff" title="Group by 100 categories, 64 threads: 98% scaling efficiency vs 32 threads (0.948 s)">98<!-- -->%</span><span class="fg-cell fg-coded" style="background-color:#e99067;color:#17344b" title="Group by 100 categories, 128 threads: 34% scaling efficiency vs 32 threads (1.376 s)">34<!-- -->%</span><span class="fg-cell fg-coded" style="background-color:#e99067;color:#17344b" title="Group by 100 categories, 192 threads: 22% scaling efficiency vs 32 threads (1.394 s)">22<!-- -->%</span><span class="fg-cell fg-coded" style="background-color:#ad3835;color:#fff" title="Group by 100 categories, 384 threads: 13% scaling efficiency vs 32 threads (1.170 s)">13<!-- -->%</span></div><div class="fg-line fg-rep-row"><span class="fg-qlabel" tabindex="0" role="button" aria-pressed="false">Join 10k stores</span><span class="fg-cell fg-coded" style="background-color:#116353;color:#fff" title="Join 10k stores, 32 threads: 100% scaling efficiency vs 32 threads (2.507 s)">100<!-- -->%</span><span class="fg-cell fg-coded" style="background-color:#f6e6c7;color:#17344b" title="Join 10k stores, 64 threads: 63% scaling efficiency vs 32 threads (1.976 s)">63<!-- -->%</span><span class="fg-cell fg-coded" style="background-color:#ad3835;color:#fff" title="Join 10k stores, 128 threads: 18% scaling efficiency vs 32 threads (3.448 s)">18<!-- -->%</span><span class="fg-cell fg-coded" style="background-color:#ad3835;color:#fff" title="Join 10k stores, 192 threads: 14% scaling efficiency vs 32 threads (3.072 s)">14<!-- -->%</span><span class="fg-cell fg-coded" style="background-color:#ad3835;color:#fff" title="Join 10k stores, 384 threads: 7% scaling efficiency vs 32 threads (2.939 s)">7<!-- -->%</span></div><div class="fg-line fg-rep-row"><span class="fg-qlabel" tabindex="0" role="button" aria-pressed="false">Simple SUM()</span><span class="fg-cell fg-coded" style="background-color:#116353;color:#fff" title="Simple SUM(), 32 threads: 100% scaling efficiency vs 32 threads (0.934 s)">100<!-- -->%</span><span class="fg-cell fg-coded" style="background-color:#f6e6c7;color:#17344b" title="Simple SUM(), 64 threads: 74% scaling efficiency vs 32 threads (0.628 s)">74<!-- -->%</span><span class="fg-cell fg-coded" style="background-color:#ad3835;color:#fff" title="Simple SUM(), 128 threads: 15% scaling efficiency vs 32 threads (1.510 s)">15<!-- -->%</span><span class="fg-cell fg-coded" style="background-color:#ad3835;color:#fff" title="Simple SUM(), 192 threads: 16% scaling efficiency vs 32 threads (1.000 s)">16<!-- -->%</span><span class="fg-cell fg-coded" style="background-color:#ad3835;color:#fff" title="Simple SUM(), 384 threads: 6% scaling efficiency vs 32 threads (1.252 s)">6<!-- -->%</span></div><div class="fg-key"><span><i style="background-color:#116353"></i>90% or more</span><span><i style="background-color:#afe3d2"></i>75–89%</span><span><i style="background-color:#f6e6c7"></i>60–74%</span><span><i style="background-color:#fac48e"></i>40–59%</span><span><i style="background-color:#e99067"></i>20–39%</span><span><i style="background-color:#ad3835"></i>Below 20%</span></div><div class="fg-note">DuckDB 2.0.1 on 384 vCPUs (<code>r8id.96xlarge</code>) · 16bn rows ·<!-- --> <!-- -->Scaling efficiency relative to 32 threads (100% = linear scaling).<!-- --> <!-- -->Hover or tap a query name to view its SQL.</div></section><!--astro:end--></astro-island>
+<h3 id="how-much-does-spilling-to-disk-matter"><a class="heading-anchor" href="#how-much-does-spilling-to-disk-matter">How much does spilling to disk matter?</a></h3>
+<p>When intermediate results no longer fit in memory, DuckDB can spill them to disk.  This can dramatically slow down your workload, and is often a more important factor than the number of CPU cores available.</p>
+<p>Two factors seem most important in determining the extent of the slowdown: how much data is spilled, and to what type of storage:</p>
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+<table><thead><tr><th style="text-align:left">Temp storage</th><th style="text-align:right">RAM (GiB)</th><th style="text-align:right">Spilled (GB)</th><th style="text-align:right">Avg CPUs used</th><th style="text-align:right">Wall time</th></tr></thead><tbody><tr><td style="text-align:left">EBS gp3</td><td style="text-align:right">16</td><td style="text-align:right">11.5</td><td style="text-align:right">0.7</td><td style="text-align:right">171.0s</td></tr><tr><td style="text-align:left">Local NVMe</td><td style="text-align:right">16</td><td style="text-align:right">12.3</td><td style="text-align:right">3.6</td><td style="text-align:right">38.8s</td></tr><tr><td style="text-align:left">Local NVMe</td><td style="text-align:right">32</td><td style="text-align:right">4.1</td><td style="text-align:right">6.0</td><td style="text-align:right">17.8s</td></tr><tr><td style="text-align:left">Local NVMe</td><td style="text-align:right">64</td><td style="text-align:right">0</td><td style="text-align:right">7.7</td><td style="text-align:right">11.8s</td></tr></tbody></table>
+<div class="table-note">DuckDB 2.0.1 on 8 vCPUs (<code>c8id.2xlarge</code>, <code>m8id.2xlarge</code>, <code>r8id.2xlarge</code>) · Grouping 200m transactions across 100m distinct customers with 12 aggregates per customer (5.38 GB native DuckDB database on local NVMe SSD). Both 16 GiB rows ran on <code>c8id.2xlarge</code>, differing only in whether DuckDB’s temporary directory was on the 125 MiB/s EBS <code>gp3</code> root volume or the local NVMe SSD. Avg CPUs used is total CPU time divided by wall time.</div>
+<p>The particularly poor performance of EBS here is likely due to my use of a gp3 volume with its default throughput of just 125 MiB/s. As I found in <a href="https://www.robinlinacre.com/optimising_duckdb_performance_large_ec2_instances/">earlier experiments</a>, increasing provisioned EBS throughput can make a substantial difference to DuckDB performance.</p>
+<p>It’s difficult to predict in advance whether queries will spill to disk. I measured the amounts above in separate runs using <code>EXPLAIN (ANALYZE, FORMAT JSON)</code>, which reports <code>system.total_bytes_spilled</code> in DuckDB 2.0.1.</p>
+<h3 id="how-much-does-cpu-type-matter"><a class="heading-anchor" href="#how-much-does-cpu-type-matter">How much does CPU type matter?</a></h3>
+<p>I compared four machines with 64 vCPUs and 256 GiB of RAM each. AMD was fastest on 27 of the 37 queries and Graviton5 on the other 10. Overall, Graviton5 took just <strong>5% longer</strong> than AMD and cost <strong>22% less on Spot</strong>.</p>
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+<table><thead><tr><th style="text-align:left"></th><th style="text-align:right">AMD</th><th style="text-align:right">Graviton4</th><th style="text-align:right">Graviton5</th><th style="text-align:right">Intel</th></tr></thead><tbody><tr><td style="text-align:left">Instance</td><td style="text-align:right"><code>m8a.16xlarge</code></td><td style="text-align:right"><code>m8gd.16xlarge</code></td><td style="text-align:right"><code>m9gd.16xlarge</code></td><td style="text-align:right"><code>m8id.16xlarge</code></td></tr><tr><td style="text-align:left">Physical cores</td><td style="text-align:right">64</td><td style="text-align:right">64</td><td style="text-align:right">64</td><td style="text-align:right">32</td></tr><tr><td style="text-align:left">Local NVMe SSD</td><td style="text-align:right">None</td><td style="text-align:right">2 × 1.9 TB</td><td style="text-align:right">3.8 TB</td><td style="text-align:right">3.8 TB</td></tr><tr><td style="text-align:left">22 TPC-H queries (SF 100)</td><td style="text-align:right"><strong>3.29s</strong></td><td style="text-align:right">4.35s</td><td style="text-align:right">3.62s</td><td style="text-align:right">5.26s</td></tr><tr><td style="text-align:left">15 synthetic queries (1.6bn rows)</td><td style="text-align:right"><strong>21.47s</strong></td><td style="text-align:right">27.44s</td><td style="text-align:right">22.48s</td><td style="text-align:right">39.67s</td></tr><tr><td style="text-align:left">Total wall time</td><td style="text-align:right"><strong>24.76s</strong></td><td style="text-align:right">31.78s</td><td style="text-align:right">26.10s</td><td style="text-align:right">44.93s</td></tr><tr><td style="text-align:left">On-Demand cost per 1,000 runs</td><td style="text-align:right"><strong>$32.09</strong></td><td style="text-align:right">$39.22</td><td style="text-align:right">$35.11</td><td style="text-align:right">$62.74</td></tr><tr><td style="text-align:left">Spot cost per 1,000 runs</td><td style="text-align:right">$13.32</td><td style="text-align:right">$11.60</td><td style="text-align:right"><strong>$10.41</strong></td><td style="text-align:right">$24.50</td></tr></tbody></table>
+<div class="table-note">DuckDB 2.0.1 · 64 threads · Sum of query medians over four warm runs each. No spill in the separate profiles. Costs are for 1,000 runs of all 37 queries, excluding setup and storage. Frankfurt prices on 28 December 2026, averaging Spot prices across three availability zones. <a href="/_astro/cpu-comparison.BGXJgQYD.csv" download="cpu-comparison.csv">Timings and hourly rates (CSV)</a>.</div>
+<p>Whilst AMD is fastest here, the <code>m8a.16xlarge</code> has no local NVMe SSD, hence my central recommendation of the <code>m9gd.16xlarge</code>.</p>
+<p>One reason the vCPU count can be misleading is hyperthreading.  On the Intel machine, two vCPUs share a physical core.  On these AMD and Graviton machines, there is one physical core per vCPU.</p>
+<h4 id="what-if-we-hold-the-number-of-physical-cores-constant"><a class="heading-anchor" href="#what-if-we-hold-the-number-of-physical-cores-constant">What if we hold the number of physical cores constant?</a></h4>
+<p>I also tested three larger machines, each with 192 physical cores.  You can compare wall time and cost at different thread counts below.</p>
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+<table><thead><tr><th style="text-align:left">Instance</th><th style="text-align:left">CPU</th><th style="text-align:right">vCPUs</th><th style="text-align:right">Physical cores</th><th style="text-align:right">Sockets</th><th style="text-align:right">NUMA nodes</th><th style="text-align:right">RAM</th><th style="text-align:right">On-Demand (<code>eu-central-1</code>)</th><th style="text-align:right">Spot (<code>eu-central-1</code>)</th></tr></thead><tbody><tr><td style="text-align:left"><code>r8a.48xlarge</code></td><td style="text-align:left">AMD EPYC 9R45</td><td style="text-align:right">192</td><td style="text-align:right">192</td><td style="text-align:right">2</td><td style="text-align:right">2</td><td style="text-align:right">1,536 GiB</td><td style="text-align:right">$18.50/hr</td><td style="text-align:right">~$7.83/hr</td></tr><tr><td style="text-align:left"><code>r8g.48xlarge</code></td><td style="text-align:left">AWS Graviton4</td><td style="text-align:right">192</td><td style="text-align:right">192</td><td style="text-align:right">2</td><td style="text-align:right">2</td><td style="text-align:right">1,536 GiB</td><td style="text-align:right">$13.64/hr</td><td style="text-align:right">~$4.68/hr</td></tr><tr><td style="text-align:left"><code>r8id.96xlarge</code></td><td style="text-align:left">Intel Xeon 6975P-C</td><td style="text-align:right">384</td><td style="text-align:right">192</td><td style="text-align:right">2</td><td style="text-align:right">6</td><td style="text-align:right">3,072 GiB</td><td style="text-align:right">$38.37/hr</td><td style="text-align:right">~$11.20/hr</td></tr></tbody></table>
+<astro-island uid="15cVg6" prefix="r12" component-url="/_astro/CpuTypeExample.DaTYGacc.js" component-export="default" renderer-url="/_astro/client.CIP9Mb6m.js" props="{}" ssr client="visible" opts="{&quot;name&quot;:&quot;CpuTypeExample&quot;,&quot;value&quot;:true}" await-children><section class="field-guide fg-rep fg-cpu" aria-label="All 22 TPC-H queries (SF 100) at 192 threads across 192-core Intel, AMD and Graviton4 instances" style="--fg-columns:4"><div class="fg-select" role="group" aria-label="Workload"><button type="button" aria-pressed="true">All 22 TPC-H queries (SF 100)</button><button type="button" aria-pressed="false">Group by 100m keys (1bn rows)</button><button type="button" aria-pressed="false">Join 100m keys (1bn rows)</button><button type="button" aria-pressed="false">Jaro–Winkler (1bn pairs)</button></div><div class="fg-select" role="group" aria-label="DuckDB threads"><button type="button" aria-pressed="false">64</button><button type="button" aria-pressed="false">128</button><button type="button" aria-pressed="true">192</button></div><div class="fg-line fg-head"><span>CPU / instance</span><span>Wall time</span><span>Relative to fastest</span><span>Cost efficiency (on-demand)</span><span>Cost efficiency (spot)</span></div><div class="fg-line fg-rep-row"><span class="fg-cpu-label" title="AMD EPYC 9R45 · 192 cores · 2 NUMA">AMD r8a.48xl<small>192 cores · 2 NUMA</small></span><span class="fg-cell fg-best" title="AMD r8a.48xl (192 cores · 2 NUMA), 192 threads: 3.546 s (fastest)">3.55s</span><span class="fg-cell fg-coded" style="background-color:#116353;color:#fff" title="AMD r8a.48xl, 192 threads: 1.00× fastest (3.546 s)">1.00×</span><span class="fg-cell fg-coded" style="background-color:#afe3d2;color:#17344b" title="AMD r8a.48xl, 192 threads: 1.06× cheapest On-Demand (3.546 s × $18.50/hr)">1.06×</span><span class="fg-cell fg-coded" style="background-color:#f6e6c7;color:#17344b" title="AMD r8a.48xl, 192 threads: 1.30× cheapest Spot (3.546 s × $7.83/hr)">1.30×</span></div><div class="fg-line fg-rep-row"><span class="fg-cpu-label" title="AWS Graviton4 · 192 cores · 2 NUMA">Graviton4 r8g.48xl<small>192 cores · 2 NUMA</small></span><span class="fg-cell" title="Graviton4 r8g.48xl (192 cores · 2 NUMA), 192 threads: 4.553 s (1.28× fastest)">4.55s</span><span class="fg-cell fg-coded" style="background-color:#f6e6c7;color:#17344b" title="Graviton4 r8g.48xl, 192 threads: 1.28× fastest (4.553 s)">1.28×</span><span class="fg-cell fg-coded" style="background-color:#116353;color:#fff" title="Graviton4 r8g.48xl, 192 threads: 1.00× cheapest On-Demand (4.553 s × $13.64/hr)">1.00×</span><span class="fg-cell fg-coded" style="background-color:#116353;color:#fff" title="Graviton4 r8g.48xl, 192 threads: 1.00× cheapest Spot (4.553 s × $4.68/hr)">1.00×</span></div><div class="fg-line fg-rep-row"><span class="fg-cpu-label" title="Intel(R) Xeon(R) 6975P-C · 192 cores (384 vCPUs) · 6 NUMA">Intel r8id.96xl<small>192 cores (384 vCPUs) · 6 NUMA</small></span><span class="fg-cell" title="Intel r8id.96xl (192 cores (384 vCPUs) · 6 NUMA), 192 threads: 5.589 s (1.58× fastest)">5.59s</span><span class="fg-cell fg-coded" style="background-color:#fac48e;color:#17344b" title="Intel r8id.96xl, 192 threads: 1.58× fastest (5.589 s)">1.58×</span><span class="fg-cell fg-coded" style="background-color:#ad3835;color:#fff" title="Intel r8id.96xl, 192 threads: 3.45× cheapest On-Demand (5.589 s × $38.37/hr)">3.45×</span><span class="fg-cell fg-coded" style="background-color:#ad3835;color:#fff" title="Intel r8id.96xl, 192 threads: 2.94× cheapest Spot (5.589 s × $11.20/hr)">2.94×</span></div><div class="fg-key"><span><i style="background-color:#116353"></i>Best (≤1.05×)</span><span><i style="background-color:#afe3d2"></i>1.05–1.2×</span><span><i style="background-color:#f6e6c7"></i>1.2–1.4×</span><span><i style="background-color:#fac48e"></i>1.4–1.7×</span><span><i style="background-color:#e99067"></i>1.7–2.1×</span><span><i style="background-color:#ad3835"></i>Over 2.1×</span></div><div class="fg-note">DuckDB 2.0.0 · 192-physical-core instances at <!-- -->192<!-- --> threads (median wall time across 5 shuffled rounds; Intel <code>r8id.96xlarge</code> threads spread evenly across its 6 NUMA nodes, 1 thread per physical core). Relative columns show each instance compared to the fastest or cheapest in that column (1.00× = best). Cost efficiency is wall time × hourly rate using <code>eu-central-1</code> Linux rates: On-Demand AMD $18.50/hr, Graviton4 $13.64/hr, Intel $38.37/hr; Spot AMD $7.83/hr, Graviton4 $4.68/hr, Intel $11.20/hr.</div></section><!--astro:end--></astro-island>
+<h3 id="how-much-does-duckdb-version-matter"><a class="heading-anchor" href="#how-much-does-duckdb-version-matter">How much does DuckDB version matter?</a></h3>
+<p>On the 384-vCPU machine, I saw a substantial improvement in scaling efficiency for the larger TPC-H datasets between DuckDB 1.5.6 and a development version of DuckDB 2.1. The gains from doubling the thread count from 64 to 128 were particularly encouraging. If they carry through to the final release, 128 threads may be a better starting point for large workloads.</p>
+<astro-island uid="1SFq0k" prefix="r13" component-url="/_astro/VersionExample.CAJmxS82.js" component-export="default" renderer-url="/_astro/client.CIP9Mb6m.js" props="{}" ssr client="visible" opts="{&quot;name&quot;:&quot;VersionExample&quot;,&quot;value&quot;:true}" await-children><section class="field-guide fg-rep fg-vol" aria-label="Wall time by DuckDB version and thread count: All 22 TPC-H (SF 1,000)" style="--fg-columns:5"><div class="fg-select" role="group" aria-label="Query"><button type="button" aria-pressed="true">All 22 TPC-H (SF 1,000)</button><button type="button" aria-pressed="false">All 22 TPC-H (SF 100)</button><button type="button" aria-pressed="false">Group by 1m products</button><button type="button" aria-pressed="false">Group by 100m customers</button><button type="button" aria-pressed="false">Join 100m customers</button><button type="button" aria-pressed="false">Row number by customer</button></div><div class="fg-select" role="group" aria-label="Metric"><button type="button" aria-pressed="true">Wall time</button><button type="button" aria-pressed="false">Speedup vs 1.5.6</button><button type="button" aria-pressed="false">Scaling efficiency</button></div><div class="fg-caption">DuckDB threads</div><div class="fg-line fg-head"><span>DuckDB version</span><span>32</span><span>64</span><span>128</span><span>192</span><span>384</span></div><div class="fg-line fg-rep-row"><span>1.5.6</span><span class="fg-cell" title="DuckDB 1.5.6, 32 threads: 140.459 s">140s</span><span class="fg-cell" title="DuckDB 1.5.6, 64 threads: 94.551 s">94.6s</span><span class="fg-cell" title="DuckDB 1.5.6, 128 threads: 91.173 s">91.2s</span><span class="fg-cell" title="DuckDB 1.5.6, 192 threads: 86.052 s">86.1s</span><span class="fg-cell" title="DuckDB 1.5.6, 384 threads: 95.752 s">95.8s</span></div><div class="fg-line fg-rep-row"><span>2.0.0</span><span class="fg-cell" title="DuckDB 2.0.0, 32 threads: 86.200 s">86.2s</span><span class="fg-cell" title="DuckDB 2.0.0, 64 threads: 61.443 s">61.4s</span><span class="fg-cell" title="DuckDB 2.0.0, 128 threads: 48.301 s">48.3s</span><span class="fg-cell" title="DuckDB 2.0.0, 192 threads: 49.139 s">49.1s</span><span class="fg-cell" title="DuckDB 2.0.0, 384 threads: 51.971 s">52.0s</span></div><div class="fg-line fg-rep-row"><span>2.0.1</span><span class="fg-cell" title="DuckDB 2.0.1, 32 threads: 82.102 s">82.1s</span><span class="fg-cell" title="DuckDB 2.0.1, 64 threads: 59.318 s">59.3s</span><span class="fg-cell" title="DuckDB 2.0.1, 128 threads: 47.592 s">47.6s</span><span class="fg-cell" title="DuckDB 2.0.1, 192 threads: 48.953 s">49.0s</span><span class="fg-cell" title="DuckDB 2.0.1, 384 threads: 50.619 s">50.6s</span></div><div class="fg-line fg-rep-row"><span>2.1 dev</span><span class="fg-cell fg-best" title="DuckDB 2.1 dev, 32 threads: 61.115 s (fastest in column)">61.1s</span><span class="fg-cell fg-best" title="DuckDB 2.1 dev, 64 threads: 45.372 s (fastest in column)">45.4s</span><span class="fg-cell fg-best" title="DuckDB 2.1 dev, 128 threads: 26.788 s (fastest in column)">26.8s</span><span class="fg-cell fg-best" title="DuckDB 2.1 dev, 192 threads: 25.496 s (fastest in column)">25.5s</span><span class="fg-cell fg-best" title="DuckDB 2.1 dev, 384 threads: 26.546 s (fastest in column)">26.5s</span></div><div class="fg-note">EC2 <code>r8id.96xlarge</code> (384 vCPUs, 192 physical cores), native DuckDB storage.<!-- --> <!-- -->Median wall time per query (summed across all 22 queries for TPC-H); highlighted cell marks the fastest version at each thread count.<!-- --> <code>2.1 dev</code> is a development snapshot (<code>2.1.0.dev2611161157</code>).</div></section><!--astro:end--></astro-island>
+<span id="how-much-does-the-operating-system-matter"></span>
+<h3 id="how-much-does-operating-system-matter"><a class="heading-anchor" href="#how-much-does-operating-system-matter">How much does operating system matter?</a></h3>
+<p>Running the 22 TPC-H queries from the command line took 44% longer on Windows than on Linux at SF 10 and 2.4 times as long at SF 100.</p>
+<p>I then tried running the same SQL from Python.  On Linux it made almost no difference.  On Windows the time at SF 100 went from 8s to 72s.</p>
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+<table><thead><tr><th style="text-align:left">Dataset</th><th style="text-align:right">Threads</th><th style="text-align:left">How I ran DuckDB</th><th style="text-align:right">Linux</th><th style="text-align:right">Windows</th></tr></thead><tbody><tr><td style="text-align:left">SF 10</td><td style="text-align:right">16</td><td style="text-align:left">Command line</td><td style="text-align:right">0.96s</td><td style="text-align:right">1.38s</td></tr><tr><td style="text-align:left">SF 10</td><td style="text-align:right">16</td><td style="text-align:left">Python</td><td style="text-align:right">0.96s</td><td style="text-align:right">2.36s</td></tr><tr><td style="text-align:left">SF 100</td><td style="text-align:right">64</td><td style="text-align:left">Command line</td><td style="text-align:right">3.42s</td><td style="text-align:right">8.30s</td></tr><tr><td style="text-align:left">SF 100</td><td style="text-align:right">64</td><td style="text-align:left">Python</td><td style="text-align:right">3.46s</td><td style="text-align:right"><strong>71.94s</strong></td></tr></tbody></table>
+<div class="table-note">DuckDB 2.0.1 · Amazon Linux 2023 and Windows Server 2025 · <code>m8a.4xlarge</code> at SF 10 and <code>m8a.16xlarge</code> at SF 100. I added up the median wall times for the 22 queries after warming each one up. I timed each query six times on the command line and three times in Python.</div>
+<p>There’s already <a href="https://github.com/duckdb/duckdb/issues/24027">a DuckDB issue about slow queries in Python on Windows</a>.</p>
+<h2 id="other-interesting-observations"><a class="heading-anchor" href="#other-interesting-observations">Other interesting observations</a></h2>
+<h3 id="sometimes-reducing-threads-may-avoid-spill-to-disk"><a class="heading-anchor" href="#sometimes-reducing-threads-may-avoid-spill-to-disk">Sometimes, reducing threads may avoid spill-to-disk</a></h3>
+<p>Using fewer threads can reduce memory usage and sometimes avoid spilling to disk. Try a lower thread count (e.g. <code>SET threads = 64</code>) and compare wall times. A query can spill less and still take longer.</p>
+<h3 id="more-ram-can-help-even-if-theres-no-spilling"><a class="heading-anchor" href="#more-ram-can-help-even-if-theres-no-spilling">More RAM can help even if there’s no spilling</a></h3>
+<p>More RAM can avoid re-reading the input data.  For example, I ran all 22 TPC-H queries at SF 1,000 on three 64-vCPU machines.  The DuckDB database was about 305 GB.</p>
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+<table><thead><tr><th style="text-align:left">Instance</th><th style="text-align:right">GiB RAM</th><th style="text-align:right">Wall time</th><th style="text-align:right">Read from SSD</th></tr></thead><tbody><tr><td style="text-align:left"><code>c8id.16xlarge</code></td><td style="text-align:right">128</td><td style="text-align:right">137.0s</td><td style="text-align:right">2,156 GB</td></tr><tr><td style="text-align:left"><code>m8id.16xlarge</code></td><td style="text-align:right">256</td><td style="text-align:right">67.1s</td><td style="text-align:right">43 GB</td></tr><tr><td style="text-align:left"><code>r8id.16xlarge</code></td><td style="text-align:right">512</td><td style="text-align:right">65.4s</td><td style="text-align:right">0 GB</td></tr></tbody></table>
+<div class="table-note">DuckDB 2.0.0 · 64 threads · All 22 TPC-H SF 1,000 queries on local NVMe SSDs (~305 GB database). Wall time is the sum of the query medians. SSD reads are estimated from device samples across all four timed executions per query.</div>
+<h3 id="not-all-cpus-are-equal-sockets-and-numa"><a class="heading-anchor" href="#not-all-cpus-are-equal-sockets-and-numa">Not all CPUs are equal: Sockets and NUMA</a></h3>
+<p>In one experiment, changing the choice of CPUs used caused the workload to take 31% longer.</p>
+<p>It helps to understand the physical layout of the Intel <code>r8id.96xlarge</code>.</p>
+<ul>
+<li>There are two processors (sockets), each with 96 physical cores.</li>
+<li>Each socket is divided into three groups of 32 cores, each with its own local memory.  These groups are called NUMA nodes.</li>
+<li>Each core can run two threads simultaneously (hyperthreading), giving me 2 × 3 × 32 × 2 = 384 vCPUs.</li>
+</ul>
+<p>I pinned each DuckDB thread to a particular vCPU.  For each configuration I ran the 22 TPC-H queries at SF 100 five times with DuckDB 2.0.0 and took the median of the five totals.</p>
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+<table><thead><tr><th style="text-align:right">Threads</th><th style="text-align:right">Cores</th><th style="text-align:right">NUMA nodes</th><th style="text-align:right">Sockets</th><th style="text-align:right">Wall time</th></tr></thead><tbody><tr><td style="text-align:right">96</td><td style="text-align:right">96</td><td style="text-align:right">3</td><td style="text-align:right">1</td><td style="text-align:right"><strong>3.61s</strong></td></tr><tr><td style="text-align:right">96</td><td style="text-align:right">96</td><td style="text-align:right">3</td><td style="text-align:right">2</td><td style="text-align:right">4.74s</td></tr><tr><td style="text-align:right">192</td><td style="text-align:right">96</td><td style="text-align:right">3</td><td style="text-align:right">1</td><td style="text-align:right">4.27s</td></tr><tr><td style="text-align:right">192</td><td style="text-align:right">192</td><td style="text-align:right">6</td><td style="text-align:right">2</td><td style="text-align:right">5.59s</td></tr><tr><td style="text-align:right">384</td><td style="text-align:right">192</td><td style="text-align:right">6</td><td style="text-align:right">2</td><td style="text-align:right">6.69s</td></tr></tbody></table>
+<p>Why might this matter?  NUMA stands for non-uniform memory access.  A core can access all the RAM on the machine, but some of it is quicker to get at than the rest.</p>
+<p>In a separate experiment I joined 1bn rows to a lookup table of 100m rows, keeping the CPUs fixed on one NUMA node.  With the data in local RAM it took 2.36s.  Forcing DuckDB to use RAM on the other socket, it took between 3.38s and 4.61s depending on the node.  I don’t know how much of the TPC-H slowdown this explains.</p>
+<p>On Linux you can see which CPUs share a core, a socket or a NUMA node using <code>lscpu -e=CPU,CORE,SOCKET,NODE</code>.</p>
+<h3 id="should-i-use-hyperthreading"><a class="heading-anchor" href="#should-i-use-hyperthreading">Should I use hyperthreading?</a></h3>
+<p>On the Intel machine, hyperthreading means there are two vCPUs per physical core.  Of the three queries below, only Jaro–Winkler (repeated independent CPU-intensive calculations) benefited substantially from hyperthreading.</p>
+<p>I tested this directly.  There are two ways to get from 32 to 64 threads on this machine.  I can use the second hardware thread on each of my 32 cores, or give DuckDB another 32 physical cores.</p>
+<p>I tried both on 1bn rows, keeping to the same two NUMA nodes on one socket.  The group by had 10m groups and the join was to a 10m row lookup table.</p>
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+<table><thead><tr><th style="text-align:right">Threads</th><th style="text-align:right">Cores</th><th style="text-align:right">Group by</th><th style="text-align:right">Join</th><th style="text-align:right">Jaro–Winkler</th></tr></thead><tbody><tr><td style="text-align:right">32</td><td style="text-align:right">32</td><td style="text-align:right">1,590ms</td><td style="text-align:right">1,395ms</td><td style="text-align:right">2,492ms</td></tr><tr><td style="text-align:right">64</td><td style="text-align:right">32</td><td style="text-align:right">1,587ms</td><td style="text-align:right">1,338ms</td><td style="text-align:right">1,734ms</td></tr><tr><td style="text-align:right">64</td><td style="text-align:right">64</td><td style="text-align:right">1,272ms</td><td style="text-align:right">735ms</td><td style="text-align:right">1,223ms</td></tr></tbody></table>
+<h3 id="duckdb-20-automatically-pins-threads-above-64"><a class="heading-anchor" href="#duckdb-20-automatically-pins-threads-above-64">DuckDB 2.0 automatically pins threads above 64</a></h3>
+<p>On the 384-vCPU machine, joining 256m sales to a customer table took 296ms at 64 threads and 222ms at 65 threads.</p>
+<p>It turned out that 65 was the point at which DuckDB 2.0.0 automatically started pinning its background threads to individual CPUs on this machine.</p>
+<p>I could get almost all the benefit at 64 threads by setting <code>pin_threads = &#39;on&#39;</code> when opening the database (228ms).  Turning pinning off at 65 threads put the time back up to 283ms.</p>
+<h3 id="sorting-data-by-your-grouping-key-can-radically-affect-performance"><a class="heading-anchor" href="#sorting-data-by-your-grouping-key-can-radically-affect-performance">Sorting data by your grouping key can radically affect performance</a></h3>
+<p>If you repeatedly group or aggregate by a particular column, sorting the data by that column can make DuckDB radically faster — because each thread has far fewer distinct groups to track at once.</p>
+<p>In a test grouping 1bn purchases by 1m customers, sorting made a 64-vCPU machine over 9× faster — and more than 3× faster than a 384-vCPU machine on unsorted data:</p>
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+<table><thead><tr><th style="text-align:left">Machine</th><th style="text-align:right">Original order</th><th style="text-align:right">Sorted by customer</th></tr></thead><tbody><tr><td style="text-align:left"><code>r8id.16xlarge</code> (64 vCPUs)</td><td style="text-align:right">1,445ms</td><td style="text-align:right"><strong>157ms</strong></td></tr><tr><td style="text-align:left"><code>r8id.96xlarge</code> (384 vCPUs)</td><td style="text-align:right">571ms</td><td style="text-align:right">92ms</td></tr></tbody></table>
+<div class="table-note">DuckDB 2.0.0 · Total spend per customer on a two-column native DuckDB table (<code>customer</code>, <code>cents</code>; 1bn rows, 1m customers), using the fastest tested thread count per cell. Parquet files showed a similar speedup (1,807ms vs 171ms on 64 vCPUs).</div>
+<p>On the 64-vCPU machine, writing the table in customer order took 4.59s instead of 2.13s. At these timings, two runs of the group by would cover the extra write time. Sorting made almost no difference to a simple <code>sum()</code> on this machine.</p>
+<h3 id="the-values-in-your-dataset-can-matter-in-surprising-ways"><a class="heading-anchor" href="#the-values-in-your-dataset-can-matter-in-surprising-ways">The values in your dataset can matter in surprising ways</a></h3>
+<p>There are surprising ways in which your results could differ from benchmarks you’ve read online.</p>
+<p>On the 384-vCPU machine I joined 1bn purchases to 1m customers.  The smallest customer ID was zero.  I changed the largest ID from <code>1,048,576</code> to <code>1,048,577</code> in both tables.  The answer was identical.</p>
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+<table><thead><tr><th style="text-align:right">Largest ID</th><th style="text-align:right">64 threads</th><th style="text-align:right">192 threads</th></tr></thead><tbody><tr><td style="text-align:right">1,048,576</td><td style="text-align:right"><strong>230ms</strong></td><td style="text-align:right">267ms</td></tr><tr><td style="text-align:right">1,048,577</td><td style="text-align:right">679ms</td><td style="text-align:right"><strong>305ms</strong></td></tr></tbody></table>
+<p>The explanation is that this change took me just over the <a href="https://github.com/duckdb/duckdb/blob/v2.0.0/src/execution/operator/join/perfect_hash_join_executor.cpp#L108-L128">maximum range of integer keys</a> for DuckDB 2.0.0’s perfect hash join.  Both plans just said <code>HASH_JOIN</code>.</p>
+<h3 id="manually-splitting-work-across-duckdb-processes-can-beat-duckdbs-own-parallelism"><a class="heading-anchor" href="#manually-splitting-work-across-duckdb-processes-can-beat-duckdbs-own-parallelism">Manually splitting work across DuckDB processes can beat DuckDB’s own parallelism</a></h3>
+<p>Because a single DuckDB process hits diminishing returns at high thread counts and pays coordination overhead across NUMA nodes, splitting a workload across several smaller DuckDB processes yourself can be much faster than letting one DuckDB instance use the whole machine.</p>
+<p>For example, to find the top 10 customers by total spend across 1.15bn purchases (12m customers) stored in 24 customer-partitioned Parquet files, running six separate DuckDB processes over 4 files each and combining their top-10 results was nearly 4× faster than running a single <code>GROUP BY</code> over all 24 files in one DuckDB process:</p>
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+<table><thead><tr><th style="text-align:left">Approach</th><th style="text-align:right">Processes × threads</th><th style="text-align:right">Wall time</th></tr></thead><tbody><tr><td style="text-align:left">Single DuckDB process</td><td style="text-align:right">1 × 256</td><td style="text-align:right">1,641ms</td></tr><tr><td style="text-align:left">Six processes (unpinned)</td><td style="text-align:right">6 × 64</td><td style="text-align:right">669ms</td></tr><tr><td style="text-align:left">Six processes (pinned to separate NUMA nodes)</td><td style="text-align:right">6 × 64</td><td style="text-align:right"><strong>424ms</strong></td></tr></tbody></table>
+<div class="table-note">DuckDB 2.0.0 on 384 vCPUs (<code>r8id.96xlarge</code>) · 1.15bn purchases across 12m customers in 24 Parquet files where all purchases for a given customer live in the same file, using the fastest tested thread count for each approach (timings include combining the 60 rows in Python and use pre-warmed processes).</div>
+<div id="how-much-does-performance-differ-between-parquet-and-duckdb-database-format"></div>
+<h3 id="should-i-query-parquet-directly-or-load-it-into-duckdb-first"><a class="heading-anchor" href="#should-i-query-parquet-directly-or-load-it-into-duckdb-first">Should I query Parquet directly or load it into DuckDB first?</a></h3>
+<p>All four queries below ran faster on a DuckDB table than directly from Parquet. But for a one-off report, querying the Parquet files directly was quicker once I included the time taken to import them.</p>
+<p>These queries were run on a 1.6bn row sales table:</p>
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+<table><thead><tr><th style="text-align:left">Query</th><th style="text-align:right">Parquet</th><th style="text-align:right">DuckDB table</th><th style="text-align:right">Speed-up</th></tr></thead><tbody><tr><td style="text-align:left">Count and total sales in Q4 2025</td><td style="text-align:right">277ms</td><td style="text-align:right">21ms</td><td style="text-align:right"><strong>13.4×</strong></td></tr><tr><td style="text-align:left">Total sales</td><td style="text-align:right">288ms</td><td style="text-align:right">30ms</td><td style="text-align:right">9.6×</td></tr><tr><td style="text-align:left">Total sales by category</td><td style="text-align:right">419ms</td><td style="text-align:right">117ms</td><td style="text-align:right">3.6×</td></tr><tr><td style="text-align:left">Join to 100m customers</td><td style="text-align:right">1,752ms</td><td style="text-align:right">1,313ms</td><td style="text-align:right">1.3×</td></tr></tbody></table>
+<div class="table-note">Median wall time over 49 repeats after the first run, using the four sales columns needed for the report. Both formats were on the same EBS volume.</div>
+<p>When I imported just the sales columns I needed, it took 22 runs of the four-query report to recover the import time.</p>
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+<table><thead><tr><th style="text-align:left">Total wall time including import</th><th style="text-align:right">1 report</th><th style="text-align:right">10 reports</th><th style="text-align:right">50 reports</th></tr></thead><tbody><tr><td style="text-align:left">Query Parquet directly</td><td style="text-align:right"><strong>14.6s</strong></td><td style="text-align:right"><strong>39.4s</strong></td><td style="text-align:right">149.1s</td></tr><tr><td style="text-align:left">Import the 4 sales columns I needed</td><td style="text-align:right">40.9s</td><td style="text-align:right">54.3s</td><td style="text-align:right"><strong>113.6s</strong></td></tr><tr><td style="text-align:left">Import all 11 sales columns</td><td style="text-align:right">75.2s</td><td style="text-align:right">88.6s</td><td style="text-align:right">147.9s</td></tr></tbody></table>
+<div class="table-note">DuckDB 2.0.1 · 64 threads on an <code>m8a.16xlarge</code> · ZSTD-compressed Parquet on EBS gp3 (1,000 MiB/s). Each test started with uncached files and ran 50 reports in one session. Both imports included the customers table. <a href="data:text/csv;base64,cmVwb3J0cyxkaXJlY3RfY3VtdWxhdGl2ZV9zZWNvbmRzLHNlbGVjdGVkX2N1bXVsYXRpdmVfc2Vjb25kcyxmdWxsX2N1bXVsYXRpdmVfc2Vjb25kcwoxLDE0LjYzMzc2Miw0MC45MTYyNDEsNzUuMjQwMzg2CjIsMTcuMzgyMzcyLDQyLjQwMDg2NSw3Ni43MzUyNjQKMywyMC4xMjIxMzQsNDMuODgzMzMxLDc4LjIxOTMxNQo0LDIyLjg3Nzc1Nyw0NS4zNzU5MDEsNzkuNjk5MDM1CjUsMjUuNjU0OTIyLDQ2Ljg1MDIwMiw4MS4yMDAxNjkKNiwyOC40MDY4MTYsNDguMzM3MzE4LDgyLjY4MTA2NAo3LDMxLjEzMDEzMyw0OS44MTczNTgsODQuMTY1MTg2CjgsMzMuODkzMzA4LDUxLjI5MzkyMSw4NS42NTY1CjksMzYuNjMzNTUsNTIuNzg4Mzk4LDg3LjEzMTkyMgoxMCwzOS4zNjM2ODcsNTQuMjY3NDIxLDg4LjYxOTM0NgoxMSw0Mi4wOTgyMjEsNTUuNzQ4OTcyLDkwLjA5MjEzNgoxMiw0NC44Mjk1NjMsNTcuMjIyMDQyLDkxLjU3NDE0NgoxMyw0Ny42MDI2NzMsNTguNjk0NzUzLDkzLjA1NDg3CjE0LDUwLjM3MDY2MSw2MC4xODUwNSw5NC41MzExNjMKMTUsNTMuMTMwMjc5LDYxLjY1OTY0OSw5Ni4wNDIxOTcKMTYsNTUuODQyMDExLDYzLjE1Mjk1Nyw5Ny41MjA2MzIKMTcsNTguNTU3MzYxLDY0LjYzOTY0NSw5OS4wMDQyNTIKMTgsNjEuMzMzMTAxLDY2LjEyMjc4MSwxMDAuNDc3NTQxCjE5LDY0LjA5NDQsNjcuNjIzMTI0LDEwMS45NTY3MjIKMjAsNjYuODIyMTMzLDY5LjEwMzA1NywxMDMuNDU5MTM3CjIxLDY5LjU1MTk3OSw3MC41ODMzNDMsMTA0LjkzODkwMwoyMiw3Mi4yOTI5NCw3Mi4wNjg1NjUsMTA2LjQxOTEzOQoyMyw3NS4wMjExODYsNzMuNTQyMzg2LDEwNy44OTI5NDcKMjQsNzcuNzgxNTI1LDc1LjA0NDIwNiwxMDkuMzYzODY3CjI1LDgwLjU2ODcyMyw3Ni41MTc0MDQsMTEwLjg0ODY1NAoyNiw4My4zNDAwNTMsNzcuOTk5Mjc1LDExMi4zMjM4NTYKMjcsODYuMDkxODEzLDc5LjQ3NjQ3MSwxMTMuODAzNDYxCjI4LDg4LjgxNTQ2Myw4MC45NTY3MjIsMTE1LjI4NDEwNgoyOSw5MS41NDU5Miw4Mi40NDA0NDIsMTE2Ljc2MzAxNwozMCw5NC4yNzQzNjQsODMuOTIwNzgyLDExOC4yNDY4NAozMSw5Ny4wNTkyNiw4NS40MTE3ODksMTE5LjcyMTUxMgozMiw5OS44MDExMzksODYuODg3NjMxLDEyMS4yMDY2MTQKMzMsMTAyLjU5MzQ3MSw4OC4zNzEwMTMsMTIyLjY4MzMzOAozNCwxMDUuMzQ5NjYzLDg5Ljg2Njc3LDEyNC4xNjM0MjMKMzUsMTA4LjA1ODM2OSw5MS4zNDk3NCwxMjUuNjY1NjU1CjM2LDExMC43ODgwMDYsOTIuODM3NDA1LDEyNy4xNDU2MTgKMzcsMTEzLjUyMzE2Miw5NC4zMTIzMDYsMTI4LjYyOTc4MwozOCwxMTYuMzQzNTA2LDk1Ljc5OTgwMSwxMzAuMTA3NzA0CjM5LDExOS4wOTkwNjMsOTcuMjc2ODg1LDEzMS41OTA2MjUKNDAsMTIxLjgxODk0NCw5OC43NTU2MTEsMTMzLjA5MDc4Nwo0MSwxMjQuNTYxNTQ3LDEwMC4yNDc2NjMsMTM0LjU2NDQ3OAo0MiwxMjcuMjc3NTE1LDEwMS43MjYyOTUsMTM2LjA1MTcxNgo0MywxMzAuMDEwMjEzLDEwMy4yMTY3NzUsMTM3LjUzMDk2NQo0NCwxMzIuNzQ2Mzk5LDEwNC42OTk3NSwxMzkuMDExOTM2CjQ1LDEzNS40ODQwMDMsMTA2LjE4NzUwMywxNDAuNTA1Nzg2CjQ2LDEzOC4yMjc4NTcsMTA3LjY4NTQ0NiwxNDEuOTg1MDAzCjQ3LDE0MC45NDM2NjcsMTA5LjE3NzUyOCwxNDMuNDcwMjE1CjQ4LDE0My42ODgzNTcsMTEwLjY3MDM0OCwxNDQuOTUwMTQ5CjQ5LDE0Ni40MDQxMDYsMTEyLjE2MTA3NywxNDYuNDMzNTI4CjUwLDE0OS4xNDI2MzIsMTEzLjY0NzQ1NCwxNDcuOTI0NzE5Cg==" download="parquet-reports.csv">Download all 50 timings (CSV)</a>.</div>
+<div id="should-i-query-s3-directly-or-download-the-data-first"></div>
+<h3 id="how-does-file-format-affect-query-performance-on-s3"><a class="heading-anchor" href="#how-does-file-format-affect-query-performance-on-s3">How does file format affect query performance on S3?</a></h3>
+<p>Splitting the data across multiple Parquet files appeared to improve performance when querying S3 directly from a cold start. However, once DuckDB had cached the data it needed, the advantage of DuckDB’s native storage format became apparent.</p>
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+<table><thead><tr><th style="text-align:left"></th><th style="text-align:right">Single DuckDB database</th><th style="text-align:right">Single Parquet sales file</th><th style="text-align:right">64 Parquet sales files</th></tr></thead><tbody><tr><td style="text-align:left">Full download</td><td style="text-align:right">11.18s</td><td style="text-align:right">11.01s</td><td style="text-align:right">11.26s</td></tr><tr><td style="text-align:left">First query</td><td style="text-align:right">2.19s</td><td style="text-align:right">1.34s</td><td style="text-align:right"><strong>0.94s</strong></td></tr><tr><td style="text-align:left">Subsequent identical query</td><td style="text-align:right"><strong>13ms</strong></td><td style="text-align:right">281ms</td><td style="text-align:right">138ms</td></tr></tbody></table>
+<div class="table-note">DuckDB 2.0.1 · 64 threads on an <code>m8a.16xlarge</code> in the same region as S3 · Count and total sales in Q4 2025. The first query includes attaching the database or creating Parquet views. The first query and download times are means over two passes. Repeat times are medians over eight calls. The full download included both sales (1.6bn rows) and customers (~39 GB combined) using <code>aws s3 sync</code> with <a href="#make-sure-you-optimise-s3-transfer-before-optimising-duckdb">CRT enabled</a>.</div>
+<h3 id="make-sure-you-optimise-s3-transfer-before-optimising-duckdb"><a class="heading-anchor" href="#make-sure-you-optimise-s3-transfer-before-optimising-duckdb">Make sure you optimise S3 transfer before optimising DuckDB</a></h3>
+<p>In <a href="/optimising_duckdb_performance_large_ec2_instances/#s3-io">some earlier experiments with DuckDB 1.5.2</a>, downloading 3.9 GiB using <code>aws s3 sync</code> took about 8s.  Enabling the AWS Common Runtime (CRT) transfer client cut this to about 1s.</p>
+<p>Writing 8.3 GiB of Parquet files directly from DuckDB to S3 took 8.53s.  Writing to the local SSD first and then running <code>aws s3 sync</code> took 15.79s with the default settings I used, but just <strong>5.04s including the local write</strong> with CRT enabled.</p>
+<p>I’d also check where DuckDB is writing its temporary files.  In the <a href="#how-much-does-spilling-to-disk-matter">171s example above</a> the database was already on the local SSD.  All I changed to get this down to 39s was to move DuckDB’s temporary directory off the 125 MiB/s gp3 root volume and onto that SSD.</p>
+<h2 id="detailed-results-research-ready-dataset-and-methodology"><a class="heading-anchor" href="#detailed-results-research-ready-dataset-and-methodology">Detailed results, research-ready dataset and methodology</a></h2>
+<p>Compare thread counts on one machine, or select <strong>EC2 machines</strong> to compare time and cost across four machines at 64 threads. Select a cell to inspect the timings, or download the underlying data as a CSV.</p>
+<astro-island uid="Pi3U4" prefix="r14" component-url="/_astro/QueryScaling.BH7rzqzz.js" component-export="default" renderer-url="/_astro/client.CIP9Mb6m.js" props="{&quot;study&quot;:[0,&quot;synthetic&quot;],&quot;title&quot;:[0,&quot;15 synthetic queries&quot;],&quot;followups&quot;:[0,true]}" ssr client="visible" opts="{&quot;name&quot;:&quot;QueryScaling&quot;,&quot;value&quot;:true}" await-children><section class="field-guide fg-synthetic" aria-label="15 synthetic queries" style="--fg-columns:6"><h4>15 synthetic queries</h4><div class="fg-compare"><b>Compare</b><div class="fg-select" role="group" aria-label="Compare"><button type="button" aria-pressed="true">Thread counts</button><button type="button" aria-pressed="false">EC2 machines</button></div></div><div class="fg-select" role="group" aria-label="EC2 machine"><button type="button" aria-pressed="true">Intel · 384 vCPUs · 32–384 threads</button><button type="button" aria-pressed="false">Intel · 64 vCPUs · 1–64 threads</button></div><div class="fg-select" role="group" aria-label="DuckDB version"><button type="button" aria-pressed="false">1.5.6</button><button type="button" aria-pressed="false">2.0.0</button><button type="button" aria-pressed="true">2.0.1</button><button type="button" aria-pressed="false">2.1 prerelease</button></div><div class="fg-storage"><div class="fg-select" role="group" aria-label="Storage format"><button type="button" aria-pressed="true">DuckDB</button><button type="button" aria-pressed="false">Parquet</button></div></div><div class="fg-select" role="group" aria-label="Input rows"><button type="button" aria-pressed="false">100 million</button><button type="button" aria-pressed="false">400 million</button><button type="button" aria-pressed="false">1.6 billion</button><button type="button" aria-pressed="true">16 billion</button></div><div class="fg-select" role="group" aria-label="Value"><button type="button" aria-pressed="false">Time ÷ best</button><button type="button" aria-pressed="false">Time (s)</button><button type="button" aria-pressed="true">Speed-up vs 32</button><button type="button" aria-pressed="false">Efficiency vs 32 threads</button><button type="button" aria-pressed="false">CPUs used</button><button type="button" aria-pressed="false">Total CPU time (s)</button></div><div class="fg-note" role="status">DuckDB <!-- -->2.0.1<!-- --> · <!-- -->16 billion<!-- --> input rows<!-- --> · <!-- -->r8id.96xlarge · 384 vCPUs<!-- --> · Two passes, four timings</div><div class="fg-caption">DuckDB threads</div><div class="fg-line fg-head"><span>Query</span><span>32</span><span>64</span><span>128</span><span>192</span><span>256</span><span>384</span></div><div class="fg-line"><span>Simple SUM()</span><button type="button" aria-pressed="false" aria-label="Simple SUM(), 32 threads, 0.934 s, 1.00×" style="background-color:#f6e6c7;color:#17344b">1.00×</button><button type="button" aria-pressed="true" aria-label="Simple SUM(), 64 threads, 0.628 s, 1.49×" style="background-color:#116353;color:white">1.49×</button><button type="button" aria-pressed="false" aria-label="Simple SUM(), 128 threads, 1.51 s, 0.62×" style="background-color:#e99067;color:#17344b">0.62×</button><button type="button" aria-pressed="false" aria-label="Simple SUM(), 192 threads, 1 s, 0.93×" style="background-color:#fac48e;color:#17344b">0.93×</button><button type="button" aria-pressed="false" aria-label="Simple SUM(), 256 threads, 0.97 s, 0.96×" style="background-color:#fac48e;color:#17344b">0.96×</button><button type="button" aria-pressed="false" aria-label="Simple SUM(), 384 threads, 1.25 s, 0.75×" style="background-color:#fac48e;color:#17344b">0.75×</button></div><div class="fg-line"><span>Filter by amount</span><button type="button" aria-pressed="false" aria-label="Filter by amount, 32 threads, 0.823 s, 1.00×" style="background-color:#f6e6c7;color:#17344b">1.00×</button><button type="button" aria-pressed="false" aria-label="Filter by amount, 64 threads, 0.645 s, 1.28×" style="background-color:#116353;color:white">1.28×</button><button type="button" aria-pressed="false" aria-label="Filter by amount, 128 threads, 1.46 s, 0.56×" style="background-color:#e99067;color:#17344b">0.56×</button><button type="button" aria-pressed="false" aria-label="Filter by amount, 192 threads, 1.03 s, 0.80×" style="background-color:#fac48e;color:#17344b">0.80×</button><button type="button" aria-pressed="false" aria-label="Filter by amount, 256 threads, 0.931 s, 0.88×" style="background-color:#f6e6c7;color:#17344b">0.88×</button><button type="button" aria-pressed="false" aria-label="Filter by amount, 384 threads, 1.18 s, 0.70×" style="background-color:#fac48e;color:#17344b">0.70×</button></div><div class="fg-line"><span>Filter by date</span><button type="button" aria-pressed="false" aria-label="Filter by date, 32 threads, 0.295 s, 1.00×" style="background-color:#f6e6c7;color:#17344b">1.00×</button><button type="button" aria-pressed="false" aria-label="Filter by date, 64 threads, 0.223 s, 1.32×" style="background-color:#116353;color:white">1.32×</button><button type="button" aria-pressed="false" aria-label="Filter by date, 128 threads, 0.333 s, 0.89×" style="background-color:#f6e6c7;color:#17344b">0.89×</button><button type="button" aria-pressed="false" aria-label="Filter by date, 192 threads, 0.367 s, 0.80×" style="background-color:#fac48e;color:#17344b">0.80×</button><button type="button" aria-pressed="false" aria-label="Filter by date, 256 threads, 0.359 s, 0.82×" style="background-color:#fac48e;color:#17344b">0.82×</button><button type="button" aria-pressed="false" aria-label="Filter by date, 384 threads, 0.366 s, 0.81×" style="background-color:#fac48e;color:#17344b">0.81×</button></div><div class="fg-line"><span>Group by 100 categories</span><button type="button" aria-pressed="false" aria-label="Group by 100 categories, 32 threads, 1.86 s, 1.00×" style="background-color:#fac48e;color:#17344b">1.00×</button><button type="button" aria-pressed="false" aria-label="Group by 100 categories, 64 threads, 0.948 s, 1.96×" style="background-color:#116353;color:white">1.96×</button><button type="button" aria-pressed="false" aria-label="Group by 100 categories, 128 threads, 1.38 s, 1.35×" style="background-color:#f6e6c7;color:#17344b">1.35×</button><button type="button" aria-pressed="false" aria-label="Group by 100 categories, 192 threads, 1.39 s, 1.33×" style="background-color:#f6e6c7;color:#17344b">1.33×</button><button type="button" aria-pressed="false" aria-label="Group by 100 categories, 256 threads, 1.36 s, 1.37×" style="background-color:#f6e6c7;color:#17344b">1.37×</button><button type="button" aria-pressed="false" aria-label="Group by 100 categories, 384 threads, 1.17 s, 1.59×" style="background-color:#deeee7;color:#17344b">1.59×</button></div><div class="fg-line"><span>Group by 1m products</span><button type="button" aria-pressed="false" aria-label="Group by 1m products, 32 threads, 29.16 s, 1.00×" style="background-color:#e99067;color:#17344b">1.00×</button><button type="button" aria-pressed="false" aria-label="Group by 1m products, 64 threads, 15.29 s, 1.91×" style="background-color:#e99067;color:#17344b">1.91×</button><button type="button" aria-pressed="false" aria-label="Group by 1m products, 128 threads, 8 s, 3.64×" style="background-color:#f6e6c7;color:#17344b">3.64×</button><button type="button" aria-pressed="false" aria-label="Group by 1m products, 192 threads, 5.76 s, 5.06×" style="background-color:#116353;color:white">5.06×</button><button type="button" aria-pressed="false" aria-label="Group by 1m products, 256 threads, 5.98 s, 4.88×" style="background-color:#afe3d2;color:#17344b">4.88×</button><button type="button" aria-pressed="false" aria-label="Group by 1m products, 384 threads, 6.04 s, 4.83×" style="background-color:#afe3d2;color:#17344b">4.83×</button></div><div class="fg-line"><span>Group by 10m accounts</span><button type="button" aria-pressed="false" aria-label="Group by 10m accounts, 32 threads, 40.73 s, 1.00×" style="background-color:#e99067;color:#17344b">1.00×</button><button type="button" aria-pressed="false" aria-label="Group by 10m accounts, 64 threads, 21.13 s, 1.93×" style="background-color:#fac48e;color:#17344b">1.93×</button><button type="button" aria-pressed="false" aria-label="Group by 10m accounts, 128 threads, 11.48 s, 3.55×" style="background-color:#116353;color:white">3.55×</button><button type="button" aria-pressed="false" aria-label="Group by 10m accounts, 192 threads, 11.79 s, 3.45×" style="background-color:#afe3d2;color:#17344b">3.45×</button><button type="button" aria-pressed="false" aria-label="Group by 10m accounts, 256 threads, 16.1 s, 2.53×" style="background-color:#f6e6c7;color:#17344b">2.53×</button><button type="button" aria-pressed="false" aria-label="Group by 10m accounts, 384 threads, 16.96 s, 2.40×" style="background-color:#f6e6c7;color:#17344b">2.40×</button></div><div class="fg-line"><span>Group by 100m customers</span><button type="button" aria-pressed="false" aria-label="Group by 100m customers, 32 threads, 50.56 s, 1.00×" style="background-color:#e99067;color:#17344b">1.00×</button><button type="button" aria-pressed="false" aria-label="Group by 100m customers, 64 threads, 45.46 s, 1.11×" style="background-color:#e99067;color:#17344b">1.11×</button><button type="button" aria-pressed="false" aria-label="Group by 100m customers, 128 threads, 31.31 s, 1.61×" style="background-color:#f6e6c7;color:#17344b">1.61×</button><button type="button" aria-pressed="false" aria-label="Group by 100m customers, 192 threads, 22.72 s, 2.22×" style="background-color:#116353;color:white">2.22×</button><button type="button" aria-pressed="false" aria-label="Group by 100m customers, 256 threads, 31.71 s, 1.59×" style="background-color:#f6e6c7;color:#17344b">1.59×</button><button type="button" aria-pressed="false" aria-label="Group by 100m customers, 384 threads, 41.84 s, 1.21×" style="background-color:#fac48e;color:#17344b">1.21×</button></div><div class="fg-line"><span>Join 10k stores (dense keys)</span><button type="button" aria-pressed="false" aria-label="Join 10k stores (dense keys), 32 threads, 2.51 s, 1.00×" style="background-color:#f6e6c7;color:#17344b">1.00×</button><button type="button" aria-pressed="false" aria-label="Join 10k stores (dense keys), 64 threads, 1.98 s, 1.27×" style="background-color:#116353;color:white">1.27×</button><button type="button" aria-pressed="false" aria-label="Join 10k stores (dense keys), 128 threads, 3.45 s, 0.73×" style="background-color:#fac48e;color:#17344b">0.73×</button><button type="button" aria-pressed="false" aria-label="Join 10k stores (dense keys), 192 threads, 3.07 s, 0.82×" style="background-color:#fac48e;color:#17344b">0.82×</button><button type="button" aria-pressed="false" aria-label="Join 10k stores (dense keys), 256 threads, 3.14 s, 0.80×" style="background-color:#fac48e;color:#17344b">0.80×</button><button type="button" aria-pressed="false" aria-label="Join 10k stores (dense keys), 384 threads, 2.94 s, 0.85×" style="background-color:#f6e6c7;color:#17344b">0.85×</button></div><div class="fg-line"><span>Join 10k stores (sparse keys)</span><button type="button" aria-pressed="false" aria-label="Join 10k stores (sparse keys), 32 threads, 6.26 s, 1.00×" style="background-color:#fac48e;color:#17344b">1.00×</button><button type="button" aria-pressed="false" aria-label="Join 10k stores (sparse keys), 64 threads, 3.31 s, 1.89×" style="background-color:#116353;color:white">1.89×</button><button type="button" aria-pressed="false" aria-label="Join 10k stores (sparse keys), 128 threads, 3.81 s, 1.64×" style="background-color:#deeee7;color:#17344b">1.64×</button><button type="button" aria-pressed="false" aria-label="Join 10k stores (sparse keys), 192 threads, 3.94 s, 1.59×" style="background-color:#deeee7;color:#17344b">1.59×</button><button type="button" aria-pressed="false" aria-label="Join 10k stores (sparse keys), 256 threads, 3.8 s, 1.65×" style="background-color:#deeee7;color:#17344b">1.65×</button><button type="button" aria-pressed="false" aria-label="Join 10k stores (sparse keys), 384 threads, 3.52 s, 1.78×" style="background-color:#afe3d2;color:#17344b">1.78×</button></div><div class="fg-line"><span>Join 100m customers</span><button type="button" aria-pressed="false" aria-label="Join 100m customers, 32 threads, 34.04 s, 1.00×" style="background-color:#e99067;color:#17344b">1.00×</button><button type="button" aria-pressed="false" aria-label="Join 100m customers, 64 threads, 17.03 s, 2.00×" style="background-color:#e99067;color:#17344b">2.00×</button><button type="button" aria-pressed="false" aria-label="Join 100m customers, 128 threads, 10.87 s, 3.13×" style="background-color:#fac48e;color:#17344b">3.13×</button><button type="button" aria-pressed="false" aria-label="Join 100m customers, 192 threads, 7.72 s, 4.41×" style="background-color:#afe3d2;color:#17344b">4.41×</button><button type="button" aria-pressed="false" aria-label="Join 100m customers, 256 threads, 7.44 s, 4.57×" style="background-color:#afe3d2;color:#17344b">4.57×</button><button type="button" aria-pressed="false" aria-label="Join 100m customers, 384 threads, 7.17 s, 4.74×" style="background-color:#116353;color:white">4.74×</button></div><div class="fg-line"><span>Count distinct categories</span><button type="button" aria-pressed="false" aria-label="Count distinct categories, 32 threads, 1.25 s, 1.00×" style="background-color:#fac48e;color:#17344b">1.00×</button><button type="button" aria-pressed="false" aria-label="Count distinct categories, 64 threads, 0.718 s, 1.75×" style="background-color:#116353;color:white">1.75×</button><button type="button" aria-pressed="false" aria-label="Count distinct categories, 128 threads, 1.22 s, 1.03×" style="background-color:#fac48e;color:#17344b">1.03×</button><button type="button" aria-pressed="false" aria-label="Count distinct categories, 192 threads, 1.21 s, 1.03×" style="background-color:#fac48e;color:#17344b">1.03×</button><button type="button" aria-pressed="false" aria-label="Count distinct categories, 256 threads, 1.16 s, 1.08×" style="background-color:#fac48e;color:#17344b">1.08×</button><button type="button" aria-pressed="false" aria-label="Count distinct categories, 384 threads, 1.15 s, 1.09×" style="background-color:#fac48e;color:#17344b">1.09×</button></div><div class="fg-line"><span>Count distinct customers</span><button type="button" aria-pressed="false" aria-label="Count distinct customers, 32 threads, 25.22 s, 1.00×" style="background-color:#e99067;color:#17344b">1.00×</button><button type="button" aria-pressed="false" aria-label="Count distinct customers, 64 threads, 15.93 s, 1.58×" style="background-color:#fac48e;color:#17344b">1.58×</button><button type="button" aria-pressed="false" aria-label="Count distinct customers, 128 threads, 10.84 s, 2.33×" style="background-color:#deeee7;color:#17344b">2.33×</button><button type="button" aria-pressed="false" aria-label="Count distinct customers, 192 threads, 9.14 s, 2.76×" style="background-color:#116353;color:white">2.76×</button><button type="button" aria-pressed="false" aria-label="Count distinct customers, 256 threads, 9.6 s, 2.63×" style="background-color:#afe3d2;color:#17344b">2.63×</button><button type="button" aria-pressed="false" aria-label="Count distinct customers, 384 threads, 10.5 s, 2.40×" style="background-color:#deeee7;color:#17344b">2.40×</button></div><div class="fg-line"><span>Sort by amount</span><button type="button" aria-pressed="false" aria-label="Sort by amount, 32 threads, 96.79 s, 1.00×" style="background-color:#e99067;color:#17344b">1.00×</button><button type="button" aria-pressed="false" aria-label="Sort by amount, 64 threads, 54.35 s, 1.78×" style="background-color:#fac48e;color:#17344b">1.78×</button><button type="button" aria-pressed="false" aria-label="Sort by amount, 128 threads, 33.1 s, 2.92×" style="background-color:#116353;color:white">2.92×</button><button type="button" aria-pressed="false" aria-label="Sort by amount, 192 threads, 34.12 s, 2.84×" style="background-color:#afe3d2;color:#17344b">2.84×</button><button type="button" aria-pressed="false" aria-label="Sort by amount, 256 threads, 56.2 s, 1.72×" style="background-color:#fac48e;color:#17344b">1.72×</button><button type="button" aria-pressed="false" aria-label="Sort by amount, 384 threads, 52.46 s, 1.84×" style="background-color:#fac48e;color:#17344b">1.84×</button></div><div class="fg-line"><span>Row number by customer</span><button type="button" aria-pressed="false" aria-label="Row number by customer, 32 threads, 149.9 s, 1.00×" style="background-color:#fac48e;color:#17344b">1.00×</button><button type="button" aria-pressed="false" aria-label="Row number by customer, 64 threads, 101.5 s, 1.48×" style="background-color:#afe3d2;color:#17344b">1.48×</button><button type="button" aria-pressed="false" aria-label="Row number by customer, 128 threads, 95.2 s, 1.57×" style="background-color:#116353;color:white">1.57×</button><button type="button" aria-pressed="false" aria-label="Row number by customer, 192 threads, 123.44 s, 1.21×" style="background-color:#f6e6c7;color:#17344b">1.21×</button><button type="button" aria-pressed="false" aria-label="Row number by customer, 256 threads, 145.28 s, 1.03×" style="background-color:#fac48e;color:#17344b">1.03×</button><button type="button" aria-pressed="false" aria-label="Row number by customer, 384 threads, 165.29 s, 0.91×" style="background-color:#fac48e;color:#17344b">0.91×</button></div><div class="fg-line"><span>Jaro–Winkler similarity</span><button type="button" aria-pressed="false" aria-label="Jaro–Winkler similarity, 32 threads, 68.14 s, 1.00×" style="background-color:#e99067;color:#17344b">1.00×</button><button type="button" aria-pressed="false" aria-label="Jaro–Winkler similarity, 64 threads, 34.19 s, 1.99×" style="background-color:#e99067;color:#17344b">1.99×</button><button type="button" aria-pressed="false" aria-label="Jaro–Winkler similarity, 128 threads, 19.94 s, 3.42×" style="background-color:#deeee7;color:#17344b">3.42×</button><button type="button" aria-pressed="false" aria-label="Jaro–Winkler similarity, 192 threads, 17.56 s, 3.88×" style="background-color:#afe3d2;color:#17344b">3.88×</button><button type="button" aria-pressed="false" aria-label="Jaro–Winkler similarity, 256 threads, 16.79 s, 4.06×" style="background-color:#116353;color:white">4.06×</button><button type="button" aria-pressed="false" aria-label="Jaro–Winkler similarity, 384 threads, 19.2 s, 3.55×" style="background-color:#deeee7;color:#17344b">3.55×</button></div><div class="fg-key"><span><i style="background-color:#116353"></i>Fastest</span><span><i style="background-color:#afe3d2"></i>Within 10%</span><span><i style="background-color:#deeee7"></i>10–25%</span><span><i style="background-color:#f6e6c7"></i>25–50%</span><span><i style="background-color:#fac48e"></i>50–100%</span><span><i style="background-color:#e99067"></i>Over 100% slower</span></div><div class="fg-detail" aria-live="polite"><b>Simple SUM()<!-- --> · <!-- -->64 threads<!-- --> · <!-- -->0.628 s</b> · <!-- -->63.8<!-- --> CPUs on average<br/>Pass medians<!-- --> of <!-- -->0.628 and 0.668<!-- --> s.<!-- --> <!-- -->Fastest <!-- -->at 64 threads<!-- --> (<!-- -->0.628<!-- --> s).</div><div class="fg-note">Colour shows the difference from the fastest median in each row.<!-- --> <!-- -->Select a cell to inspect <!-- -->both passes<!-- -->. <a href="/_astro/synthetic.C7UiFLPb.csv" download="duckdb-synthetic.csv">Download all versions for this experiment (CSV)</a></div></section><!--astro:end--></astro-island>
+<astro-island uid="CaGEV" prefix="r15" component-url="/_astro/QueryScaling.BH7rzqzz.js" component-export="default" renderer-url="/_astro/client.CIP9Mb6m.js" props="{&quot;study&quot;:[0,&quot;tpch&quot;],&quot;title&quot;:[0,&quot;22 TPC-H queries&quot;],&quot;followups&quot;:[0,true]}" ssr client="visible" opts="{&quot;name&quot;:&quot;QueryScaling&quot;,&quot;value&quot;:true}" await-children><section class="field-guide fg-tpch" aria-label="22 TPC-H queries" style="--fg-columns:6"><h4>22 TPC-H queries</h4><div class="fg-compare"><b>Compare</b><div class="fg-select" role="group" aria-label="Compare"><button type="button" aria-pressed="true">Thread counts</button><button type="button" aria-pressed="false">EC2 machines</button></div></div><div class="fg-select" role="group" aria-label="EC2 machine"><button type="button" aria-pressed="true">Intel · 384 vCPUs · 32–384 threads</button><button type="button" aria-pressed="false">Intel · 64 vCPUs · 1–64 threads</button><button type="button" aria-pressed="false">AMD · 64 vCPUs · 8–64 threads</button><button type="button" aria-pressed="false">AMD · 192 vCPUs · 8–192 threads</button><button type="button" aria-pressed="false">Graviton4 · 64 vCPUs · 8–64 threads</button><button type="button" aria-pressed="false">Graviton4 · 192 vCPUs · 8–192 threads</button></div><div class="fg-select" role="group" aria-label="DuckDB version"><button type="button" aria-pressed="false">1.5.6</button><button type="button" aria-pressed="false">2.0.0</button><button type="button" aria-pressed="true">2.0.1</button><button type="button" aria-pressed="false">2.1 prerelease</button></div><div class="fg-select" role="group" aria-label="Dataset size"><button type="button" aria-pressed="false">SF 1</button><button type="button" aria-pressed="false">SF 10</button><button type="button" aria-pressed="false">SF 100</button><button type="button" aria-pressed="false">SF 1,000</button><button type="button" aria-pressed="true">SF 10,000</button></div><div class="fg-select" role="group" aria-label="Value"><button type="button" aria-pressed="false">Time ÷ best</button><button type="button" aria-pressed="false">Time (s)</button><button type="button" aria-pressed="true">Speed-up vs 32</button><button type="button" aria-pressed="false">Efficiency vs 32 threads</button><button type="button" aria-pressed="false">CPUs used</button><button type="button" aria-pressed="false">Total CPU time (s)</button></div><div class="fg-note" role="status">DuckDB <!-- -->2.0.1<!-- --> · <!-- -->SF 10,000<!-- --> · <!-- -->r8id.96xlarge · 384 vCPUs<!-- --> · One pass, two timings</div><div class="fg-caption">DuckDB threads</div><div class="fg-line fg-head"><span>Query</span><span>32</span><span>64</span><span>128</span><span>192</span><span>256</span><span>384</span></div><div class="fg-line"><span>Q1</span><button type="button" aria-pressed="false" aria-label="Q1, 32 threads, 24.9 s, 1.00×" style="background-color:#e99067;color:#17344b">1.00×</button><button type="button" aria-pressed="true" aria-label="Q1, 64 threads, 12.53 s, 1.99×" style="background-color:#e99067;color:#17344b">1.99×</button><button type="button" aria-pressed="false" aria-label="Q1, 128 threads, 6.92 s, 3.60×" style="background-color:#deeee7;color:#17344b">3.60×</button><button type="button" aria-pressed="false" aria-label="Q1, 192 threads, 6 s, 4.15×" style="background-color:#116353;color:white">4.15×</button><button type="button" aria-pressed="false" aria-label="Q1, 256 threads, 6.35 s, 3.92×" style="background-color:#afe3d2;color:#17344b">3.92×</button><button type="button" aria-pressed="false" aria-label="Q1, 384 threads, 6.44 s, 3.86×" style="background-color:#afe3d2;color:#17344b">3.86×</button></div><div class="fg-line"><span>Q2</span><button type="button" aria-pressed="false" aria-label="Q2, 32 threads, 2.89 s, 1.00×" style="background-color:#fac48e;color:#17344b">1.00×</button><button type="button" aria-pressed="false" aria-label="Q2, 64 threads, 1.93 s, 1.50×" style="background-color:#afe3d2;color:#17344b">1.50×</button><button type="button" aria-pressed="false" aria-label="Q2, 128 threads, 1.89 s, 1.53×" style="background-color:#116353;color:white">1.53×</button><button type="button" aria-pressed="false" aria-label="Q2, 192 threads, 1.95 s, 1.48×" style="background-color:#afe3d2;color:#17344b">1.48×</button><button type="button" aria-pressed="false" aria-label="Q2, 256 threads, 2.06 s, 1.40×" style="background-color:#afe3d2;color:#17344b">1.40×</button><button type="button" aria-pressed="false" aria-label="Q2, 384 threads, 2.19 s, 1.32×" style="background-color:#deeee7;color:#17344b">1.32×</button></div><div class="fg-line"><span>Q3</span><button type="button" aria-pressed="false" aria-label="Q3, 32 threads, 53.26 s, 1.00×" style="background-color:#e99067;color:#17344b">1.00×</button><button type="button" aria-pressed="false" aria-label="Q3, 64 threads, 31.28 s, 1.70×" style="background-color:#f6e6c7;color:#17344b">1.70×</button><button type="button" aria-pressed="false" aria-label="Q3, 128 threads, 24.38 s, 2.18×" style="background-color:#afe3d2;color:#17344b">2.18×</button><button type="button" aria-pressed="false" aria-label="Q3, 192 threads, 25.03 s, 2.13×" style="background-color:#deeee7;color:#17344b">2.13×</button><button type="button" aria-pressed="false" aria-label="Q3, 256 threads, 22.31 s, 2.39×" style="background-color:#116353;color:white">2.39×</button><button type="button" aria-pressed="false" aria-label="Q3, 384 threads, 24.83 s, 2.15×" style="background-color:#deeee7;color:#17344b">2.15×</button></div><div class="fg-line"><span>Q4</span><button type="button" aria-pressed="false" aria-label="Q4, 32 threads, 43.85 s, 1.00×" style="background-color:#e99067;color:#17344b">1.00×</button><button type="button" aria-pressed="false" aria-label="Q4, 64 threads, 22.71 s, 1.93×" style="background-color:#fac48e;color:#17344b">1.93×</button><button type="button" aria-pressed="false" aria-label="Q4, 128 threads, 17.73 s, 2.47×" style="background-color:#f6e6c7;color:#17344b">2.47×</button><button type="button" aria-pressed="false" aria-label="Q4, 192 threads, 17.87 s, 2.45×" style="background-color:#f6e6c7;color:#17344b">2.45×</button><button type="button" aria-pressed="false" aria-label="Q4, 256 threads, 13.96 s, 3.14×" style="background-color:#116353;color:white">3.14×</button><button type="button" aria-pressed="false" aria-label="Q4, 384 threads, 17.73 s, 2.47×" style="background-color:#f6e6c7;color:#17344b">2.47×</button></div><div class="fg-line"><span>Q5</span><button type="button" aria-pressed="false" aria-label="Q5, 32 threads, 52.94 s, 1.00×" style="background-color:#e99067;color:#17344b">1.00×</button><button type="button" aria-pressed="false" aria-label="Q5, 64 threads, 31.51 s, 1.68×" style="background-color:#fac48e;color:#17344b">1.68×</button><button type="button" aria-pressed="false" aria-label="Q5, 128 threads, 21.73 s, 2.44×" style="background-color:#deeee7;color:#17344b">2.44×</button><button type="button" aria-pressed="false" aria-label="Q5, 192 threads, 19.33 s, 2.74×" style="background-color:#116353;color:white">2.74×</button><button type="button" aria-pressed="false" aria-label="Q5, 256 threads, 22.3 s, 2.37×" style="background-color:#deeee7;color:#17344b">2.37×</button><button type="button" aria-pressed="false" aria-label="Q5, 384 threads, 19.71 s, 2.69×" style="background-color:#afe3d2;color:#17344b">2.69×</button></div><div class="fg-line"><span>Q6</span><button type="button" aria-pressed="false" aria-label="Q6, 32 threads, 7.63 s, 1.00×" style="background-color:#fac48e;color:#17344b">1.00×</button><button type="button" aria-pressed="false" aria-label="Q6, 64 threads, 4.72 s, 1.62×" style="background-color:#deeee7;color:#17344b">1.62×</button><button type="button" aria-pressed="false" aria-label="Q6, 128 threads, 4.99 s, 1.53×" style="background-color:#deeee7;color:#17344b">1.53×</button><button type="button" aria-pressed="false" aria-label="Q6, 192 threads, 5.01 s, 1.52×" style="background-color:#deeee7;color:#17344b">1.52×</button><button type="button" aria-pressed="false" aria-label="Q6, 256 threads, 4.76 s, 1.60×" style="background-color:#deeee7;color:#17344b">1.60×</button><button type="button" aria-pressed="false" aria-label="Q6, 384 threads, 4.11 s, 1.86×" style="background-color:#116353;color:white">1.86×</button></div><div class="fg-line"><span>Q7</span><button type="button" aria-pressed="false" aria-label="Q7, 32 threads, 50.25 s, 1.00×" style="background-color:#e99067;color:#17344b">1.00×</button><button type="button" aria-pressed="false" aria-label="Q7, 64 threads, 27.09 s, 1.85×" style="background-color:#deeee7;color:#17344b">1.85×</button><button type="button" aria-pressed="false" aria-label="Q7, 128 threads, 24.65 s, 2.04×" style="background-color:#deeee7;color:#17344b">2.04×</button><button type="button" aria-pressed="false" aria-label="Q7, 192 threads, 25.13 s, 2.00×" style="background-color:#deeee7;color:#17344b">2.00×</button><button type="button" aria-pressed="false" aria-label="Q7, 256 threads, 22.65 s, 2.22×" style="background-color:#afe3d2;color:#17344b">2.22×</button><button type="button" aria-pressed="false" aria-label="Q7, 384 threads, 21.92 s, 2.29×" style="background-color:#116353;color:white">2.29×</button></div><div class="fg-line"><span>Q8</span><button type="button" aria-pressed="false" aria-label="Q8, 32 threads, 37.24 s, 1.00×" style="background-color:#fac48e;color:#17344b">1.00×</button><button type="button" aria-pressed="false" aria-label="Q8, 64 threads, 23.71 s, 1.57×" style="background-color:#deeee7;color:#17344b">1.57×</button><button type="button" aria-pressed="false" aria-label="Q8, 128 threads, 20.92 s, 1.78×" style="background-color:#afe3d2;color:#17344b">1.78×</button><button type="button" aria-pressed="false" aria-label="Q8, 192 threads, 22.87 s, 1.63×" style="background-color:#deeee7;color:#17344b">1.63×</button><button type="button" aria-pressed="false" aria-label="Q8, 256 threads, 19.41 s, 1.92×" style="background-color:#116353;color:white">1.92×</button><button type="button" aria-pressed="false" aria-label="Q8, 384 threads, 20.4 s, 1.83×" style="background-color:#afe3d2;color:#17344b">1.83×</button></div><div class="fg-line"><span>Q9</span><button type="button" aria-pressed="false" aria-label="Q9, 32 threads, 186.84 s, 1.00×" style="background-color:#e99067;color:#17344b">1.00×</button><button type="button" aria-pressed="false" aria-label="Q9, 64 threads, 114.1 s, 1.64×" style="background-color:#fac48e;color:#17344b">1.64×</button><button type="button" aria-pressed="false" aria-label="Q9, 128 threads, 89.54 s, 2.09×" style="background-color:#f6e6c7;color:#17344b">2.09×</button><button type="button" aria-pressed="false" aria-label="Q9, 192 threads, 78.4 s, 2.38×" style="background-color:#deeee7;color:#17344b">2.38×</button><button type="button" aria-pressed="false" aria-label="Q9, 256 threads, 71.64 s, 2.61×" style="background-color:#afe3d2;color:#17344b">2.61×</button><button type="button" aria-pressed="false" aria-label="Q9, 384 threads, 66.81 s, 2.80×" style="background-color:#116353;color:white">2.80×</button></div><div class="fg-line"><span>Q10</span><button type="button" aria-pressed="false" aria-label="Q10, 32 threads, 44.05 s, 1.00×" style="background-color:#e99067;color:#17344b">1.00×</button><button type="button" aria-pressed="false" aria-label="Q10, 64 threads, 26.11 s, 1.69×" style="background-color:#deeee7;color:#17344b">1.69×</button><button type="button" aria-pressed="false" aria-label="Q10, 128 threads, 20.98 s, 2.10×" style="background-color:#116353;color:white">2.10×</button><button type="button" aria-pressed="false" aria-label="Q10, 192 threads, 22.84 s, 1.93×" style="background-color:#afe3d2;color:#17344b">1.93×</button><button type="button" aria-pressed="false" aria-label="Q10, 256 threads, 24.16 s, 1.82×" style="background-color:#deeee7;color:#17344b">1.82×</button><button type="button" aria-pressed="false" aria-label="Q10, 384 threads, 23.24 s, 1.90×" style="background-color:#deeee7;color:#17344b">1.90×</button></div><div class="fg-line"><span>Q11</span><button type="button" aria-pressed="false" aria-label="Q11, 32 threads, 5.35 s, 1.00×" style="background-color:#e99067;color:#17344b">1.00×</button><button type="button" aria-pressed="false" aria-label="Q11, 64 threads, 3.64 s, 1.47×" style="background-color:#f6e6c7;color:#17344b">1.47×</button><button type="button" aria-pressed="false" aria-label="Q11, 128 threads, 2.75 s, 1.95×" style="background-color:#deeee7;color:#17344b">1.95×</button><button type="button" aria-pressed="false" aria-label="Q11, 192 threads, 2.46 s, 2.18×" style="background-color:#116353;color:white">2.18×</button><button type="button" aria-pressed="false" aria-label="Q11, 256 threads, 2.57 s, 2.08×" style="background-color:#afe3d2;color:#17344b">2.08×</button><button type="button" aria-pressed="false" aria-label="Q11, 384 threads, 3.16 s, 1.69×" style="background-color:#f6e6c7;color:#17344b">1.69×</button></div><div class="fg-line"><span>Q12</span><button type="button" aria-pressed="false" aria-label="Q12, 32 threads, 25.62 s, 1.00×" style="background-color:#e99067;color:#17344b">1.00×</button><button type="button" aria-pressed="false" aria-label="Q12, 64 threads, 14.63 s, 1.75×" style="background-color:#f6e6c7;color:#17344b">1.75×</button><button type="button" aria-pressed="false" aria-label="Q12, 128 threads, 11.86 s, 2.16×" style="background-color:#afe3d2;color:#17344b">2.16×</button><button type="button" aria-pressed="false" aria-label="Q12, 192 threads, 11.73 s, 2.18×" style="background-color:#afe3d2;color:#17344b">2.18×</button><button type="button" aria-pressed="false" aria-label="Q12, 256 threads, 11.49 s, 2.23×" style="background-color:#116353;color:white">2.23×</button><button type="button" aria-pressed="false" aria-label="Q12, 384 threads, 13.4 s, 1.91×" style="background-color:#deeee7;color:#17344b">1.91×</button></div><div class="fg-line"><span>Q13</span><button type="button" aria-pressed="false" aria-label="Q13, 32 threads, 95.08 s, 1.00×" style="background-color:#e99067;color:#17344b">1.00×</button><button type="button" aria-pressed="false" aria-label="Q13, 64 threads, 49.01 s, 1.94×" style="background-color:#f6e6c7;color:#17344b">1.94×</button><button type="button" aria-pressed="false" aria-label="Q13, 128 threads, 49.66 s, 1.91×" style="background-color:#f6e6c7;color:#17344b">1.91×</button><button type="button" aria-pressed="false" aria-label="Q13, 192 threads, 38.58 s, 2.46×" style="background-color:#116353;color:white">2.46×</button><button type="button" aria-pressed="false" aria-label="Q13, 256 threads, 62.07 s, 1.53×" style="background-color:#fac48e;color:#17344b">1.53×</button><button type="button" aria-pressed="false" aria-label="Q13, 384 threads, 49.5 s, 1.92×" style="background-color:#f6e6c7;color:#17344b">1.92×</button></div><div class="fg-line"><span>Q14</span><button type="button" aria-pressed="false" aria-label="Q14, 32 threads, 36.43 s, 1.00×" style="background-color:#fac48e;color:#17344b">1.00×</button><button type="button" aria-pressed="false" aria-label="Q14, 64 threads, 26.16 s, 1.39×" style="background-color:#f6e6c7;color:#17344b">1.39×</button><button type="button" aria-pressed="false" aria-label="Q14, 128 threads, 22.53 s, 1.62×" style="background-color:#deeee7;color:#17344b">1.62×</button><button type="button" aria-pressed="false" aria-label="Q14, 192 threads, 22.93 s, 1.59×" style="background-color:#deeee7;color:#17344b">1.59×</button><button type="button" aria-pressed="false" aria-label="Q14, 256 threads, 19.56 s, 1.86×" style="background-color:#afe3d2;color:#17344b">1.86×</button><button type="button" aria-pressed="false" aria-label="Q14, 384 threads, 19.37 s, 1.88×" style="background-color:#116353;color:white">1.88×</button></div><div class="fg-line"><span>Q15</span><button type="button" aria-pressed="false" aria-label="Q15, 32 threads, 31.06 s, 1.00×" style="background-color:#e99067;color:#17344b">1.00×</button><button type="button" aria-pressed="false" aria-label="Q15, 64 threads, 14.96 s, 2.08×" style="background-color:#deeee7;color:#17344b">2.08×</button><button type="button" aria-pressed="false" aria-label="Q15, 128 threads, 14.55 s, 2.14×" style="background-color:#deeee7;color:#17344b">2.14×</button><button type="button" aria-pressed="false" aria-label="Q15, 192 threads, 12.9 s, 2.41×" style="background-color:#116353;color:white">2.41×</button><button type="button" aria-pressed="false" aria-label="Q15, 256 threads, 14.15 s, 2.19×" style="background-color:#afe3d2;color:#17344b">2.19×</button><button type="button" aria-pressed="false" aria-label="Q15, 384 threads, 13.06 s, 2.38×" style="background-color:#afe3d2;color:#17344b">2.38×</button></div><div class="fg-line"><span>Q16</span><button type="button" aria-pressed="false" aria-label="Q16, 32 threads, 20.02 s, 1.00×" style="background-color:#e99067;color:#17344b">1.00×</button><button type="button" aria-pressed="false" aria-label="Q16, 64 threads, 12.38 s, 1.62×" style="background-color:#fac48e;color:#17344b">1.62×</button><button type="button" aria-pressed="false" aria-label="Q16, 128 threads, 7.61 s, 2.63×" style="background-color:#afe3d2;color:#17344b">2.63×</button><button type="button" aria-pressed="false" aria-label="Q16, 192 threads, 7.17 s, 2.79×" style="background-color:#116353;color:white">2.79×</button><button type="button" aria-pressed="false" aria-label="Q16, 256 threads, 10.15 s, 1.97×" style="background-color:#f6e6c7;color:#17344b">1.97×</button><button type="button" aria-pressed="false" aria-label="Q16, 384 threads, 10.82 s, 1.85×" style="background-color:#fac48e;color:#17344b">1.85×</button></div><div class="fg-line"><span>Q17</span><button type="button" aria-pressed="false" aria-label="Q17, 32 threads, 40.1 s, 1.00×" style="background-color:#fac48e;color:#17344b">1.00×</button><button type="button" aria-pressed="false" aria-label="Q17, 64 threads, 27.2 s, 1.47×" style="background-color:#deeee7;color:#17344b">1.47×</button><button type="button" aria-pressed="false" aria-label="Q17, 128 threads, 24.72 s, 1.62×" style="background-color:#afe3d2;color:#17344b">1.62×</button><button type="button" aria-pressed="false" aria-label="Q17, 192 threads, 23.41 s, 1.71×" style="background-color:#afe3d2;color:#17344b">1.71×</button><button type="button" aria-pressed="false" aria-label="Q17, 256 threads, 27.65 s, 1.45×" style="background-color:#deeee7;color:#17344b">1.45×</button><button type="button" aria-pressed="false" aria-label="Q17, 384 threads, 22.72 s, 1.76×" style="background-color:#116353;color:white">1.76×</button></div><div class="fg-line"><span>Q18</span><button type="button" aria-pressed="false" aria-label="Q18, 32 threads, 535.37 s, 1.00×" style="background-color:#e99067;color:#17344b">1.00×</button><button type="button" aria-pressed="false" aria-label="Q18, 64 threads, 281.66 s, 1.90×" style="background-color:#e99067;color:#17344b">1.90×</button><button type="button" aria-pressed="false" aria-label="Q18, 128 threads, 160.8 s, 3.33×" style="background-color:#fac48e;color:#17344b">3.33×</button><button type="button" aria-pressed="false" aria-label="Q18, 192 threads, 123.76 s, 4.33×" style="background-color:#f6e6c7;color:#17344b">4.33×</button><button type="button" aria-pressed="false" aria-label="Q18, 256 threads, 104.7 s, 5.11×" style="background-color:#deeee7;color:#17344b">5.11×</button><button type="button" aria-pressed="false" aria-label="Q18, 384 threads, 91.25 s, 5.87×" style="background-color:#116353;color:white">5.87×</button></div><div class="fg-line"><span>Q19</span><button type="button" aria-pressed="false" aria-label="Q19, 32 threads, 22.48 s, 1.00×" style="background-color:#e99067;color:#17344b">1.00×</button><button type="button" aria-pressed="false" aria-label="Q19, 64 threads, 11.6 s, 1.94×" style="background-color:#fac48e;color:#17344b">1.94×</button><button type="button" aria-pressed="false" aria-label="Q19, 128 threads, 6.27 s, 3.59×" style="background-color:#afe3d2;color:#17344b">3.59×</button><button type="button" aria-pressed="false" aria-label="Q19, 192 threads, 5.81 s, 3.87×" style="background-color:#116353;color:white">3.87×</button><button type="button" aria-pressed="false" aria-label="Q19, 256 threads, 6.47 s, 3.48×" style="background-color:#deeee7;color:#17344b">3.48×</button><button type="button" aria-pressed="false" aria-label="Q19, 384 threads, 6.36 s, 3.54×" style="background-color:#afe3d2;color:#17344b">3.54×</button></div><div class="fg-line"><span>Q20</span><button type="button" aria-pressed="false" aria-label="Q20, 32 threads, 27.46 s, 1.00×" style="background-color:#fac48e;color:#17344b">1.00×</button><button type="button" aria-pressed="false" aria-label="Q20, 64 threads, 16.68 s, 1.65×" style="background-color:#afe3d2;color:#17344b">1.65×</button><button type="button" aria-pressed="false" aria-label="Q20, 128 threads, 18.34 s, 1.50×" style="background-color:#deeee7;color:#17344b">1.50×</button><button type="button" aria-pressed="false" aria-label="Q20, 192 threads, 17.08 s, 1.61×" style="background-color:#deeee7;color:#17344b">1.61×</button><button type="button" aria-pressed="false" aria-label="Q20, 256 threads, 16.65 s, 1.65×" style="background-color:#afe3d2;color:#17344b">1.65×</button><button type="button" aria-pressed="false" aria-label="Q20, 384 threads, 15.48 s, 1.77×" style="background-color:#116353;color:white">1.77×</button></div><div class="fg-line"><span>Q21</span><button type="button" aria-pressed="false" aria-label="Q21, 32 threads, 117.14 s, 1.00×" style="background-color:#e99067;color:#17344b">1.00×</button><button type="button" aria-pressed="false" aria-label="Q21, 64 threads, 58.25 s, 2.01×" style="background-color:#fac48e;color:#17344b">2.01×</button><button type="button" aria-pressed="false" aria-label="Q21, 128 threads, 40.73 s, 2.88×" style="background-color:#afe3d2;color:#17344b">2.88×</button><button type="button" aria-pressed="false" aria-label="Q21, 192 threads, 39.03 s, 3.00×" style="background-color:#afe3d2;color:#17344b">3.00×</button><button type="button" aria-pressed="false" aria-label="Q21, 256 threads, 38.27 s, 3.06×" style="background-color:#afe3d2;color:#17344b">3.06×</button><button type="button" aria-pressed="false" aria-label="Q21, 384 threads, 38.25 s, 3.06×" style="background-color:#116353;color:white">3.06×</button></div><div class="fg-line"><span>Q22</span><button type="button" aria-pressed="false" aria-label="Q22, 32 threads, 27.85 s, 1.00×" style="background-color:#e99067;color:#17344b">1.00×</button><button type="button" aria-pressed="false" aria-label="Q22, 64 threads, 14.84 s, 1.88×" style="background-color:#f6e6c7;color:#17344b">1.88×</button><button type="button" aria-pressed="false" aria-label="Q22, 128 threads, 11.41 s, 2.44×" style="background-color:#deeee7;color:#17344b">2.44×</button><button type="button" aria-pressed="false" aria-label="Q22, 192 threads, 10.38 s, 2.68×" style="background-color:#afe3d2;color:#17344b">2.68×</button><button type="button" aria-pressed="false" aria-label="Q22, 256 threads, 10.18 s, 2.73×" style="background-color:#116353;color:white">2.73×</button><button type="button" aria-pressed="false" aria-label="Q22, 384 threads, 10.97 s, 2.54×" style="background-color:#afe3d2;color:#17344b">2.54×</button></div><div class="fg-key"><span><i style="background-color:#116353"></i>Fastest</span><span><i style="background-color:#afe3d2"></i>Within 10%</span><span><i style="background-color:#deeee7"></i>10–25%</span><span><i style="background-color:#f6e6c7"></i>25–50%</span><span><i style="background-color:#fac48e"></i>50–100%</span><span><i style="background-color:#e99067"></i>Over 100% slower</span></div><div class="fg-detail" aria-live="polite"><b>Q1<!-- --> · <!-- -->64 threads<!-- --> · <!-- -->12.53 s</b> · <!-- -->64<!-- --> CPUs on average<br/>Individual times<!-- --> of <!-- -->12.51 and 12.56<!-- --> s.<!-- --> <!-- -->Fastest <!-- -->at 192 threads<!-- --> (<!-- -->6<!-- --> s).</div><div class="fg-note">Colour shows the difference from the fastest median in each row.<!-- --> <!-- -->Select a cell to inspect <!-- -->both timings<!-- -->. <a href="/_astro/tpch.YgujSnXA.csv" download="duckdb-tpch.csv">Download all versions for this experiment (CSV)</a></div></section><!--astro:end--></astro-island>
+<p>I’ve put the <a href="https://github.com/RobinL/duckdb-ec2-scaling-benchmarks">research dataset on GitHub</a>.  The <a href="https://github.com/RobinL/duckdb-ec2-scaling-benchmarks#methodology">benchmark methodology</a> explains how I timed the queries and why I used both TPC-H and a custom dataset.</p>
+<p>The results are in a single Parquet file containing the individual timings, SQL, machine and DuckDB settings, and, where available, query plans and profiles.  The data are licensed under CC BY 4.0.</p>   </article>  </main> <footer class="site-footer"> <hr class="site-rule"> <p><a href="/">Back home</a></p> <p>
+This site is built using <a href="https://observablehq.com">Observable HQ</a> and
+<a href="https://astro.build">Astro</a>. Source code
+<a href="https://github.com/RobinL/robinl.github.io/">here</a>.
+<a href="/thanks/">Say thanks!</a> </p> </footer> </div> </body></html>
