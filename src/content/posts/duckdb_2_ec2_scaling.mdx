@@ -2,7 +2,7 @@
 title: "What size EC2 machine should I use for DuckDB?"
 description: "How to choose an EC2 instance for DuckDB 2.0, based on thousands of benchmarks with up to 60 billion rows"
 postDate: "2026-12-19"
-latestUpdate: "2026-12-27"
+latestUpdate: "2026-12-28"
 category: "data"
 codeUrl: "https://github.com/RobinL/robinl.github.io/blob/dev/src/content/posts/duckdb_2_ec2_scaling.mdx"
 pageWidth: "prose"
@@ -10,6 +10,7 @@ pageWidth: "prose"
 
 import DefinitionToolTip from '../../components/probabilistic/DefinitionToolTip.jsx';
 import QueryScaling from './duckdb_2_ec2_scaling/QueryScaling.jsx';
+import cpuComparisonUrl from './duckdb_2_ec2_scaling/cpu-comparison.csv?url';
 import parquetReportsUrl from './duckdb_2_ec2_scaling/parquet-reports.csv?url';
 import RepresentativeExample from './duckdb_2_ec2_scaling/RepresentativeExample.jsx';
 import DataVolumeExample from './duckdb_2_ec2_scaling/DataVolumeExample.jsx';
@@ -104,11 +105,13 @@ import VersionExample from './duckdb_2_ec2_scaling/VersionExample.jsx';
 
 I spent over $500 running thousands of benchmarks on a variety of EC2 machines to understand the best setup for DuckDB.
 
-**Boiling this down to a single recommendation, a good starting point for workloads of a billion or more rows is an `m8a.16xlarge` (AMD EPYC with 64 vCPUs and 256 GiB of RAM).**
+**For workloads of a billion or more rows, I'd start with an `m9gd.16xlarge` (Graviton5 with 64 physical cores, 256 GiB of RAM and 3.8 TB of local NVMe SSD storage).**
+
+If you need x86, I'd choose the `m8a.16xlarge` (AMD EPYC). It ran my queries slightly faster, but I'd favour Graviton5 for its local SSD and lower cost at the Spot prices I saw.
 
 Additional cores often save little time and can even increase runtime. Additional RAM can make a dramatic difference if it prevents spilling to disk, and also helps DuckDB to keep frequently accessed data in memory.
 
-If the `m8a.16xlarge` spills to disk, I'd next try a `r8a.16xlarge` (64 vCPUs and 512 GiB of RAM) and then an `r8a.48xlarge` (192 vCPUs and 1,536 GiB of RAM), testing this at 64, 128, and 192 threads.
+If spilling to disk was slowing things down, I'd try doubling the RAM to 512 GiB while keeping 64 cores (`r9gd.16xlarge` on Graviton5 or `r8a.16xlarge` on AMD). For even larger workloads, I'd try 64, 128 and 192 threads on a machine with 192 cores and 1,536 GiB of RAM (`r9gd.48xlarge` or `r8a.48xlarge`).
 
 Further summary findings are as follows:
 
@@ -120,7 +123,7 @@ Further summary findings are as follows:
 
 - When queries spill to disk, adding RAM can make a much bigger difference than adding CPU cores.
 
-- Of the three machines I compared with 64 vCPUs and 256 GiB of RAM, AMD was fastest and cost least per run at On-Demand prices. Graviton4 was cheapest on Spot.  Intel was a lot more expensive.
+- Of the four machines I compared with 64 vCPUs and 256 GiB of RAM, AMD was fastest and cheapest per run On-Demand. Graviton5 was cheapest on Spot. Intel was a lot more expensive.
 
 - Windows was substantially slower than Linux on the same EC2 instance types, particularly when running DuckDB from Python.
 
@@ -181,25 +184,28 @@ Two factors seem most important in determining the extent of the slowdown: how m
 
 <div class="table-note">DuckDB 2.0.1 on 8 vCPUs (<code>c8id.2xlarge</code>, <code>m8id.2xlarge</code>, <code>r8id.2xlarge</code>) · Grouping 200m transactions across 100m distinct customers with 12 aggregates per customer (5.38 GB native DuckDB database on local NVMe SSD). Both 16 GiB rows ran on <code>c8id.2xlarge</code>, differing only in whether DuckDB’s temporary directory was on the 125 MiB/s EBS <code>gp3</code> root volume or the local NVMe SSD. Avg CPUs used is total CPU time divided by wall time.</div>
 
+The particularly poor performance of EBS here is likely to be largely explained by the fact that I used a gp3 volume with its default throughput of just 125 MiB/s. As I found in [earlier experiments](https://www.robinlinacre.com/optimising_duckdb_performance_large_ec2_instances/), increasing provisioned EBS throughput can make a substantial difference to DuckDB performance.
+
 It's difficult to predict in advance whether queries will spill to disk. I measured the amounts above in separate runs using `EXPLAIN (ANALYZE, FORMAT JSON)`, which reports `system.total_bytes_spilled` in DuckDB 2.0.1.
 
 
 
 ### How much does CPU type matter?
 
-I compared three machines with 64 vCPUs and 256 GiB of RAM each. AMD ran the 37 queries fastest and had the lowest On-Demand cost per run. At the Spot prices I used, Graviton4 was cheapest.
+I compared four machines with 64 vCPUs and 256 GiB of RAM each. AMD was fastest on 27 of the 37 queries and Graviton5 on the other 10. Overall, Graviton5 took just **5% longer** than AMD and cost **22% less on Spot**.
 
-| | AMD | Graviton4 | Intel |
-| :--- | ---: | ---: | ---: |
-| Instance | `m8a.16xlarge` | `m8gd.16xlarge` | `m8id.16xlarge` |
-| Physical cores | 64 | 64 | 32 |
-| 22 TPC-H queries (SF 100) | **3.29s** | 4.35s | 5.26s |
-| 15 synthetic queries (1.6bn rows) | **21.47s** | 27.44s | 39.67s |
-| Total wall time | **24.76s** | 31.78s | 44.93s |
-| On-Demand cost per 1,000 runs | **\$32.09** | \$39.22 | \$62.74 |
-| Spot cost per 1,000 runs | \$13.86 | **\$10.07** | \$24.95 |
+|  | AMD | Graviton4 | Graviton5 | Intel |
+| :--- | ---: | ---: | ---: | ---: |
+| Instance | `m8a.16xlarge` | `m8gd.16xlarge` | `m9gd.16xlarge` | `m8id.16xlarge` |
+| Physical cores | 64 | 64 | 64 | 32 |
+| Local NVMe SSD | None | 2 × 1.9 TB | 3.8 TB | 3.8 TB |
+| 22 TPC-H queries (SF 100) | **3.29s** | 4.35s | 3.62s | 5.26s |
+| 15 synthetic queries (1.6bn rows) | **21.47s** | 27.44s | 22.48s | 39.67s |
+| Total wall time | **24.76s** | 31.78s | 26.10s | 44.93s |
+| On-Demand cost per 1,000 runs | **\$32.09** | \$39.22 | \$35.11 | \$62.74 |
+| Spot cost per 1,000 runs | \$13.32 | \$11.60 | **\$10.41** | \$24.50 |
 
-<div class="table-note">DuckDB 2.0.1 · 64 threads · Sum of median wall times across four warm runs per query. Costs are estimates for 1,000 runs at Frankfurt (<code>eu-central-1</code>) prices, excluding setup and storage. None of the queries spilled to disk.</div>
+<div class="table-note">DuckDB 2.0.1 · 64 threads · Sum of query medians over four warm runs each. No spill in the separate profiles. Costs are for 1,000 runs of all 37 queries, excluding setup and storage. Frankfurt prices on 28 December 2026, averaging Spot prices across three availability zones. <a href={cpuComparisonUrl} download="cpu-comparison.csv">Timings and hourly rates (CSV)</a>.</div>
 
 One reason the vCPU count can be misleading is hyperthreading.  On the Intel machine, two vCPUs share a physical core.  On these AMD and Graviton machines, there is one physical core per vCPU.
 
@@ -409,10 +415,7 @@ You can explore the individual queries below.  Select a cell to see the timings 
 
 <QueryScaling study="synthetic" title="15 synthetic queries" followups client:visible />
 
-Two things to look out for in the TPC-H results below with DuckDB 2.0.1.
 
-- At **SF 1,000** try switching between **CPUs used** and **Time (s)** for Q17.  At 384 threads I was keeping an average of 331 CPUs busy.  It took 2.68s.  At 64 threads it took 2.07s.  I'd have been very misled by a graph of CPU utilisation!
-- At **SF 10,000** (60bn line items), doubling the threads from 192 to 384 saved about 38s across all 22 queries.  **Q18 alone accounted for 32.5s of the saving.**  At this scale I only timed each query twice.
 
 <QueryScaling study="tpch" title="22 TPC-H queries" followups client:visible />
 
