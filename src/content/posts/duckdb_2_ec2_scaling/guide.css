@@ -102,3 +102,9 @@
   .field-guide.fg-rep .fg-head > span:first-child {display:none;}
   .field-guide.fg-rep .fg-cell {font-size:clamp(9px,2.4cqw,11px); letter-spacing:-.04em; padding:.28rem 0;}
 }
+
+.field-guide .fg-compare {display:flex; align-items:center; flex-wrap:wrap; gap:.5rem; margin-bottom:.75rem;}
+.field-guide .fg-compare .fg-select {margin:0;}
+@container (max-width:360px) {
+  .field-guide .fg-head {font-size:10px;}
+}

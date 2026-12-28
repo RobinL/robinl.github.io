@@ -103,7 +103,7 @@ import VersionExample from './duckdb_2_ec2_scaling/VersionExample.jsx';
 
 ## Summary
 
-I spent over $500 running thousands of benchmarks on a variety of EC2 machines to understand the best setup for DuckDB.
+I spent about $500 running thousands of benchmarks on a variety of EC2 machines to understand the best setup for DuckDB.
 
 **For workloads of a billion or more rows, I'd start with an `m9gd.16xlarge` (Graviton5 with 64 physical cores, 256 GiB of RAM and 3.8 TB of local NVMe SSD storage).**
 
@@ -205,7 +205,7 @@ I compared four machines with 64 vCPUs and 256 GiB of RAM each. AMD was fastest 
 
 <div class="table-note">DuckDB 2.0.1 · 64 threads · Sum of query medians over four warm runs each. No spill in the separate profiles. Costs are for 1,000 runs of all 37 queries, excluding setup and storage. Frankfurt prices on 28 December 2026, averaging Spot prices across three availability zones. <a href={cpuComparisonUrl} download="cpu-comparison.csv">Timings and hourly rates (CSV)</a>.</div>
 
-Whilst AMD is fastest here, the `m8a.16xlarge` has no SSD, hence my central recommendation of the `m9gd.16xlarge`.
+Whilst AMD is fastest here, the `m8a.16xlarge` has no local NVMe SSD, hence my central recommendation of the `m9gd.16xlarge`.
 
 One reason the vCPU count can be misleading is hyperthreading.  On the Intel machine, two vCPUs share a physical core.  On these AMD and Graviton machines, there is one physical core per vCPU.
 
