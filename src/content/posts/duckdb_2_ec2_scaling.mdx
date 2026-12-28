@@ -1,0 +1,424 @@
+---
+title: "What size EC2 machine should I use for DuckDB?"
+description: "How to choose an EC2 instance for DuckDB 2.0, based on thousands of benchmarks with up to 60 billion rows"
+postDate: "2026-12-19"
+latestUpdate: "2026-12-28"
+category: "data"
+codeUrl: "https://github.com/RobinL/robinl.github.io/blob/dev/src/content/posts/duckdb_2_ec2_scaling.mdx"
+pageWidth: "prose"
+---
+
+import DefinitionToolTip from '../../components/probabilistic/DefinitionToolTip.jsx';
+import QueryScaling from './duckdb_2_ec2_scaling/QueryScaling.jsx';
+import cpuComparisonUrl from './duckdb_2_ec2_scaling/cpu-comparison.csv?url';
+import parquetReportsUrl from './duckdb_2_ec2_scaling/parquet-reports.csv?url';
+import RepresentativeExample from './duckdb_2_ec2_scaling/RepresentativeExample.jsx';
+import DataVolumeExample from './duckdb_2_ec2_scaling/DataVolumeExample.jsx';
+import QueryTypeExample from './duckdb_2_ec2_scaling/QueryTypeExample.jsx';
+import CpuTypeExample from './duckdb_2_ec2_scaling/CpuTypeExample.jsx';
+import VersionExample from './duckdb_2_ec2_scaling/VersionExample.jsx';
+
+<style>{`
+  .prose th + th, .prose td + td { padding-left: 0.65em; }
+  .prose table { font-variant-numeric: tabular-nums; }
+  @media (max-width: 42rem) {
+    .prose table { display: block; overflow-x: auto; font-size: 0.8rem; }
+  }
+  .prose .post-toc {
+    margin: 1.25rem 0 1.5rem;
+    padding: 0.85rem 1.1rem;
+    border: 1px solid var(--soft-line);
+    border-radius: var(--radius);
+    background: var(--panel);
+  }
+  .prose .post-toc-title {
+    margin: 0 0 0.45rem;
+    color: var(--heading);
+    font-family: var(--font-serif);
+    font-size: 1rem;
+    font-weight: 600;
+  }
+  .prose .post-toc ul {
+    margin: 0;
+    padding-left: 0.9rem;
+    list-style: none;
+  }
+  .prose .post-toc > ul {
+    padding-left: 0;
+  }
+  .prose .post-toc li {
+    margin: 0.2rem 0;
+    font-size: 0.9rem;
+    line-height: 1.4;
+  }
+  .prose .post-toc > ul > li {
+    margin: 0.35rem 0;
+  }
+  .prose .post-toc > ul > li > a {
+    font-weight: 600;
+  }
+  .prose .post-toc ul ul {
+    margin-top: 0.18rem;
+    border-left: 1px solid var(--soft-line);
+    padding-left: 0.85rem;
+  }
+  .prose .table-note {
+    margin: -0.4rem 0 1.25rem;
+    font: 12px/1.5 system-ui, sans-serif;
+    color: #405973;
+  }
+  .prose .table-note p {
+    margin: 0;
+    font: inherit;
+    color: inherit;
+  }
+`}</style>
+
+# What size EC2 machine should I use for DuckDB?
+
+
+
+
+
+<nav class="post-toc" aria-label="Contents">
+  <div class="post-toc-title">Contents</div>
+  <ul>
+    <li><a href="#summary">Summary</a></li>
+    <li>
+      <a href="#detailed-results">Detailed results</a>
+      <ul>
+        <li><a href="#key-metrics">Key metrics</a></li>
+        <li><a href="#how-much-does-data-volume-matter">How much does data volume matter?</a></li>
+        <li><a href="#how-much-does-the-query-type-matter">How much does the query type matter?</a></li>
+        <li><a href="#how-much-does-spilling-to-disk-matter">How much does spilling to disk matter?</a></li>
+        <li><a href="#how-much-does-cpu-type-matter">How much does CPU type matter?</a></li>
+        <li><a href="#how-much-does-duckdb-version-matter">How much does DuckDB version matter?</a></li>
+        <li><a href="#how-much-does-operating-system-matter">How much does operating system matter?</a></li>
+      </ul>
+    </li>
+    <li><a href="#other-interesting-observations">Other interesting observations</a></li>
+    <li><a href="#detailed-results-research-ready-dataset-and-methodology">Detailed results, research-ready dataset and methodology</a></li>
+  </ul>
+</nav>
+
+## Summary
+
+I spent about $500 running thousands of benchmarks on a variety of EC2 machines to understand the best setup for DuckDB.
+
+**For workloads of a billion or more rows, I'd start with an `m9gd.16xlarge` (Graviton5 with 64 physical cores, 256 GiB of RAM and 3.8 TB of local NVMe SSD storage).**
+
+Additional cores often save little time and can even increase runtime. Additional RAM can make a dramatic difference if it prevents spilling to disk, and also helps DuckDB to keep frequently accessed data in memory.
+
+If spilling to disk was slowing things down, I'd try doubling the RAM to 512 GiB while keeping 64 cores (`r9gd.16xlarge` on Graviton5 or `r8a.16xlarge` on AMD). For even larger workloads, I'd try 64, 128 and 192 threads on a machine with 192 cores and 1,536 GiB of RAM (`r9gd.48xlarge` or `r8a.48xlarge`).
+
+Further summary findings are as follows:
+
+- Parallelising calculations comes at a cost. Using more threads generally increases <DefinitionToolTip term="total_cpu_time" text="total CPU time" /> and can substantially increase memory requirements, even when it reduces wall time.
+
+- Some queries are better suited to high thread counts than others. Independent CPU-intensive calculations and joins to large lookup tables scale much better than simple aggregations and joins to small lookup tables.
+
+- I usually saw little benefit from going beyond 64 threads on datasets of fewer than a billion rows. Even on larger datasets, returns often diminished quickly.
+
+- When queries spill to disk, adding RAM can make a much bigger difference than adding CPU cores.
+
+- Of the four machines I compared with 64 vCPUs and 256 GiB of RAM, AMD was fastest and cheapest per run On-Demand. Graviton5 was cheapest on Spot. Intel was a lot more expensive.
+
+- Windows was substantially slower than Linux on the same EC2 instance types, particularly when running DuckDB from Python.
+
+The following example illustrates some of these tradeoffs. Running the same queries with 384 threads took longer than running them with 32 threads, despite using six times as much CPU time.
+
+
+
+<RepresentativeExample />
+
+
+
+## Detailed results
+
+
+### Key metrics
+
+To describe the results in more detail I'll concentrate on the following key metrics:
+
+- **Wall time**: how long you actually wait for the result.
+- **Total CPU time**: sum of active CPU time (e.g. 4 threads working for 10 seconds = 40 CPU seconds).
+- **Scaling efficiency**: speed-up divided by the increase in threads. 100% implies linear scaling. Lower percentages reflect diminishing returns.
+
+### How much does data volume matter?
+
+
+Scaling efficiency is generally substantially higher on bigger datasets.
+
+On small datasets, increasing threads beyond 32 often increases wall time.
+
+The results are sensitive to the type of query.  Grouping by 1m distinct products scales well, especially on large datasets.  A simple `sum()` showed little benefit beyond 64 threads, even at 16 billion rows.
+
+You can explore this further in the following interactive table:
+
+<DataVolumeExample client:visible />
+
+
+### How much does the query type matter?
+
+There are dramatic differences in scaling behaviour depending on the type of query, even on very large datasets.  This is unsurprising. The work needed for some queries can be split into largely independent chunks, whereas others require a lot of coordination.
+
+This is shown in the following table:
+
+
+<QueryTypeExample client:visible />
+
+### How much does spilling to disk matter?
+
+When intermediate results no longer fit in memory, DuckDB can spill them to disk.  This can dramatically slow down your workload, and is often a more important factor than the number of CPU cores available.
+
+Two factors seem most important in determining the extent of the slowdown: how much data is spilled, and to what type of storage:
+
+| Temp storage | RAM (GiB) | Spilled (GB) | Avg CPUs used | Wall time |
+| :--- | ---: | ---: | ---: | ---: |
+| EBS gp3 | 16 | 11.5 | 0.7 | 171.0s |
+| Local NVMe | 16 | 12.3 | 3.6 | 38.8s |
+| Local NVMe | 32 | 4.1 | 6.0 | 17.8s |
+| Local NVMe | 64 | 0 | 7.7 | 11.8s |
+
+<div class="table-note">DuckDB 2.0.1 on 8 vCPUs (<code>c8id.2xlarge</code>, <code>m8id.2xlarge</code>, <code>r8id.2xlarge</code>) · Grouping 200m transactions across 100m distinct customers with 12 aggregates per customer (5.38 GB native DuckDB database on local NVMe SSD). Both 16 GiB rows ran on <code>c8id.2xlarge</code>, differing only in whether DuckDB’s temporary directory was on the 125 MiB/s EBS <code>gp3</code> root volume or the local NVMe SSD. Avg CPUs used is total CPU time divided by wall time.</div>
+
+The particularly poor performance of EBS here is likely due to my use of a gp3 volume with its default throughput of just 125 MiB/s. As I found in [earlier experiments](https://www.robinlinacre.com/optimising_duckdb_performance_large_ec2_instances/), increasing provisioned EBS throughput can make a substantial difference to DuckDB performance.
+
+It's difficult to predict in advance whether queries will spill to disk. I measured the amounts above in separate runs using `EXPLAIN (ANALYZE, FORMAT JSON)`, which reports `system.total_bytes_spilled` in DuckDB 2.0.1.
+
+
+
+### How much does CPU type matter?
+
+I compared four machines with 64 vCPUs and 256 GiB of RAM each. AMD was fastest on 27 of the 37 queries and Graviton5 on the other 10. Overall, Graviton5 took just **5% longer** than AMD and cost **22% less on Spot**.
+
+|  | AMD | Graviton4 | Graviton5 | Intel |
+| :--- | ---: | ---: | ---: | ---: |
+| Instance | `m8a.16xlarge` | `m8gd.16xlarge` | `m9gd.16xlarge` | `m8id.16xlarge` |
+| Physical cores | 64 | 64 | 64 | 32 |
+| Local NVMe SSD | None | 2 × 1.9 TB | 3.8 TB | 3.8 TB |
+| 22 TPC-H queries (SF 100) | **3.29s** | 4.35s | 3.62s | 5.26s |
+| 15 synthetic queries (1.6bn rows) | **21.47s** | 27.44s | 22.48s | 39.67s |
+| Total wall time | **24.76s** | 31.78s | 26.10s | 44.93s |
+| On-Demand cost per 1,000 runs | **\$32.09** | \$39.22 | \$35.11 | \$62.74 |
+| Spot cost per 1,000 runs | \$13.32 | \$11.60 | **\$10.41** | \$24.50 |
+
+<div class="table-note">DuckDB 2.0.1 · 64 threads · Sum of query medians over four warm runs each. No spill in the separate profiles. Costs are for 1,000 runs of all 37 queries, excluding setup and storage. Frankfurt prices on 28 December 2026, averaging Spot prices across three availability zones. <a href={cpuComparisonUrl} download="cpu-comparison.csv">Timings and hourly rates (CSV)</a>.</div>
+
+Whilst AMD is fastest here, the `m8a.16xlarge` has no local NVMe SSD, hence my central recommendation of the `m9gd.16xlarge`.
+
+One reason the vCPU count can be misleading is hyperthreading.  On the Intel machine, two vCPUs share a physical core.  On these AMD and Graviton machines, there is one physical core per vCPU.
+
+#### What if we hold the number of physical cores constant?
+
+I also tested three larger machines, each with 192 physical cores.  You can compare wall time and cost at different thread counts below.
+
+| Instance | CPU | vCPUs | Physical cores | Sockets | NUMA nodes | RAM | On-Demand (`eu-central-1`) | Spot (`eu-central-1`) |
+| :--- | :--- | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| `r8a.48xlarge` | AMD EPYC 9R45 | 192 | 192 | 2 | 2 | 1,536 GiB | $18.50/hr | ~$7.83/hr |
+| `r8g.48xlarge` | AWS Graviton4 | 192 | 192 | 2 | 2 | 1,536 GiB | $13.64/hr | ~$4.68/hr |
+| `r8id.96xlarge` | Intel Xeon 6975P-C | 384 | 192 | 2 | 6 | 3,072 GiB | $38.37/hr | ~$11.20/hr |
+
+<CpuTypeExample client:visible />
+
+### How much does DuckDB version matter?
+
+On the 384-vCPU machine, I saw a substantial improvement in scaling efficiency for the larger TPC-H datasets between DuckDB 1.5.6 and a development version of DuckDB 2.1. The gains from doubling the thread count from 64 to 128 were particularly encouraging. If they carry through to the final release, 128 threads may be a better starting point for large workloads.
+
+<VersionExample client:visible />
+
+<span id="how-much-does-the-operating-system-matter"></span>
+
+### How much does operating system matter?
+
+Running the 22 TPC-H queries from the command line took 44% longer on Windows than on Linux at SF 10 and 2.4 times as long at SF 100.
+
+I then tried running the same SQL from Python.  On Linux it made almost no difference.  On Windows the time at SF 100 went from 8s to 72s.
+
+| Dataset | Threads | How I ran DuckDB | Linux | Windows |
+| :--- | ---: | :--- | ---: | ---: |
+| SF 10 | 16 | Command line | 0.96s | 1.38s |
+| SF 10 | 16 | Python | 0.96s | 2.36s |
+| SF 100 | 64 | Command line | 3.42s | 8.30s |
+| SF 100 | 64 | Python | 3.46s | **71.94s** |
+
+<div class="table-note">DuckDB 2.0.1 · Amazon Linux 2023 and Windows Server 2025 · <code>m8a.4xlarge</code> at SF 10 and <code>m8a.16xlarge</code> at SF 100. I added up the median wall times for the 22 queries after warming each one up. I timed each query six times on the command line and three times in Python.</div>
+
+There's already [a DuckDB issue about slow queries in Python on Windows](https://github.com/duckdb/duckdb/issues/24027).
+
+## Other interesting observations
+
+### Sometimes, reducing threads may avoid spill-to-disk
+
+Using fewer threads can reduce memory usage and sometimes avoid spilling to disk. Try a lower thread count (e.g. `SET threads = 64`) and compare wall times. A query can spill less and still take longer.
+
+### More RAM can help even if there's no spilling
+
+More RAM can avoid re-reading the input data.  For example, I ran all 22 TPC-H queries at SF 1,000 on three 64-vCPU machines.  The DuckDB database was about 305 GB.
+
+| Instance | GiB RAM | Wall time | Read from SSD |
+| :--- | ---: | ---: | ---: |
+| `c8id.16xlarge` | 128 | 137.0s | 2,156 GB |
+| `m8id.16xlarge` | 256 | 67.1s | 43 GB |
+| `r8id.16xlarge` | 512 | 65.4s | 0 GB |
+
+<div class="table-note">DuckDB 2.0.0 · 64 threads · All 22 TPC-H SF 1,000 queries on local NVMe SSDs (~305 GB database). Wall time is the sum of the query medians. SSD reads are estimated from device samples across all four timed executions per query.</div>
+
+
+
+### Not all CPUs are equal: Sockets and NUMA
+
+In one experiment, changing the choice of CPUs used caused the workload to take 31% longer.
+
+It helps to understand the physical layout of the Intel `r8id.96xlarge`.
+
+- There are two processors (sockets), each with 96 physical cores.
+- Each socket is divided into three groups of 32 cores, each with its own local memory.  These groups are called NUMA nodes.
+- Each core can run two threads simultaneously (hyperthreading), giving me 2 × 3 × 32 × 2 = 384 vCPUs.
+
+I pinned each DuckDB thread to a particular vCPU.  For each configuration I ran the 22 TPC-H queries at SF 100 five times with DuckDB 2.0.0 and took the median of the five totals.
+
+| Threads | Cores | NUMA nodes | Sockets | Wall time |
+| ---: | ---: | ---: | ---: | ---: |
+| 96 | 96 | 3 | 1 | **3.61s** |
+| 96 | 96 | 3 | 2 | 4.74s |
+| 192 | 96 | 3 | 1 | 4.27s |
+| 192 | 192 | 6 | 2 | 5.59s |
+| 384 | 192 | 6 | 2 | 6.69s |
+
+
+Why might this matter?  NUMA stands for non-uniform memory access.  A core can access all the RAM on the machine, but some of it is quicker to get at than the rest.
+
+In a separate experiment I joined 1bn rows to a lookup table of 100m rows, keeping the CPUs fixed on one NUMA node.  With the data in local RAM it took 2.36s.  Forcing DuckDB to use RAM on the other socket, it took between 3.38s and 4.61s depending on the node.  I don't know how much of the TPC-H slowdown this explains.
+
+On Linux you can see which CPUs share a core, a socket or a NUMA node using `lscpu -e=CPU,CORE,SOCKET,NODE`.
+
+### Should I use hyperthreading?
+
+On the Intel machine, hyperthreading means there are two vCPUs per physical core.  Of the three queries below, only Jaro–Winkler (repeated independent CPU-intensive calculations) benefited substantially from hyperthreading.
+
+I tested this directly.  There are two ways to get from 32 to 64 threads on this machine.  I can use the second hardware thread on each of my 32 cores, or give DuckDB another 32 physical cores.
+
+I tried both on 1bn rows, keeping to the same two NUMA nodes on one socket.  The group by had 10m groups and the join was to a 10m row lookup table.
+
+| Threads | Cores | Group by | Join | Jaro–Winkler |
+| ---: | ---: | ---: | ---: | ---: |
+| 32 | 32 | 1,590ms | 1,395ms | 2,492ms |
+| 64 | 32 | 1,587ms | 1,338ms | 1,734ms |
+| 64 | 64 | 1,272ms | 735ms | 1,223ms |
+
+### DuckDB 2.0 automatically pins threads above 64
+
+On the 384-vCPU machine, joining 256m sales to a customer table took 296ms at 64 threads and 222ms at 65 threads.
+
+It turned out that 65 was the point at which DuckDB 2.0.0 automatically started pinning its background threads to individual CPUs on this machine.
+
+I could get almost all the benefit at 64 threads by setting `pin_threads = 'on'` when opening the database (228ms).  Turning pinning off at 65 threads put the time back up to 283ms.
+
+
+
+### Sorting data by your grouping key can radically affect performance
+
+If you repeatedly group or aggregate by a particular column, sorting the data by that column can make DuckDB radically faster — because each thread has far fewer distinct groups to track at once.
+
+In a test grouping 1bn purchases by 1m customers, sorting made a 64-vCPU machine over 9× faster — and more than 3× faster than a 384-vCPU machine on unsorted data:
+
+| Machine | Original order | Sorted by customer |
+| :--- | ---: | ---: |
+| `r8id.16xlarge` (64 vCPUs) | 1,445ms | **157ms** |
+| `r8id.96xlarge` (384 vCPUs) | 571ms | 92ms |
+
+<div class="table-note">DuckDB 2.0.0 · Total spend per customer on a two-column native DuckDB table (<code>customer</code>, <code>cents</code>; 1bn rows, 1m customers), using the fastest tested thread count per cell. Parquet files showed a similar speedup (1,807ms vs 171ms on 64 vCPUs).</div>
+
+On the 64-vCPU machine, writing the table in customer order took 4.59s instead of 2.13s. At these timings, two runs of the group by would cover the extra write time. Sorting made almost no difference to a simple `sum()` on this machine.
+
+### The values in your dataset can matter in surprising ways
+
+There are surprising ways in which your results could differ from benchmarks you've read online.
+
+On the 384-vCPU machine I joined 1bn purchases to 1m customers.  The smallest customer ID was zero.  I changed the largest ID from `1,048,576` to `1,048,577` in both tables.  The answer was identical.
+
+| Largest ID | 64 threads | 192 threads |
+| ---: | ---: | ---: |
+| 1,048,576 | **230ms** | 267ms |
+| 1,048,577 | 679ms | **305ms** |
+
+The explanation is that this change took me just over the [maximum range of integer keys](https://github.com/duckdb/duckdb/blob/v2.0.0/src/execution/operator/join/perfect_hash_join_executor.cpp#L108-L128) for DuckDB 2.0.0's perfect hash join.  Both plans just said `HASH_JOIN`.
+
+### Manually splitting work across DuckDB processes can beat DuckDB's own parallelism
+
+Because a single DuckDB process hits diminishing returns at high thread counts and pays coordination overhead across NUMA nodes, splitting a workload across several smaller DuckDB processes yourself can be much faster than letting one DuckDB instance use the whole machine.
+
+For example, to find the top 10 customers by total spend across 1.15bn purchases (12m customers) stored in 24 customer-partitioned Parquet files, running six separate DuckDB processes over 4 files each and combining their top-10 results was nearly 4× faster than running a single `GROUP BY` over all 24 files in one DuckDB process:
+
+| Approach | Processes × threads | Wall time |
+| :--- | ---: | ---: |
+| Single DuckDB process | 1 × 256 | 1,641ms |
+| Six processes (unpinned) | 6 × 64 | 669ms |
+| Six processes (pinned to separate NUMA nodes) | 6 × 64 | **424ms** |
+
+<div class="table-note">DuckDB 2.0.0 on 384 vCPUs (<code>r8id.96xlarge</code>) · 1.15bn purchases across 12m customers in 24 Parquet files where all purchases for a given customer live in the same file, using the fastest tested thread count for each approach (timings include combining the 60 rows in Python and use pre-warmed processes).</div>
+
+<div id="how-much-does-performance-differ-between-parquet-and-duckdb-database-format"></div>
+
+### Should I query Parquet directly or load it into DuckDB first?
+
+All four queries below ran faster on a DuckDB table than directly from Parquet. But for a one-off report, querying the Parquet files directly was quicker once I included the time taken to import them.
+
+These queries were run on a 1.6bn row sales table:
+
+| Query | Parquet | DuckDB table | Speed-up |
+| :--- | ---: | ---: | ---: |
+| Count and total sales in Q4 2025 | 277ms | 21ms | **13.4×** |
+| Total sales | 288ms | 30ms | 9.6× |
+| Total sales by category | 419ms | 117ms | 3.6× |
+| Join to 100m customers | 1,752ms | 1,313ms | 1.3× |
+
+<div class="table-note">Median wall time over 49 repeats after the first run, using the four sales columns needed for the report. Both formats were on the same EBS volume.</div>
+
+When I imported just the sales columns I needed, it took 22 runs of the four-query report to recover the import time.
+
+| Total wall time including import | 1 report | 10 reports | 50 reports |
+| :--- | ---: | ---: | ---: |
+| Query Parquet directly | **14.6s** | **39.4s** | 149.1s |
+| Import the 4 sales columns I needed | 40.9s | 54.3s | **113.6s** |
+| Import all 11 sales columns | 75.2s | 88.6s | 147.9s |
+
+<div class="table-note">DuckDB 2.0.1 · 64 threads on an <code>m8a.16xlarge</code> · ZSTD-compressed Parquet on EBS gp3 (1,000 MiB/s). Each test started with uncached files and ran 50 reports in one session. Both imports included the customers table. <a href={parquetReportsUrl} download="parquet-reports.csv">Download all 50 timings (CSV)</a>.</div>
+
+<div id="should-i-query-s3-directly-or-download-the-data-first"></div>
+
+### How does file format affect query performance on S3?
+
+Splitting the data across multiple Parquet files appeared to improve performance when querying S3 directly from a cold start. However, once DuckDB had cached the data it needed, the advantage of DuckDB's native storage format became apparent.
+
+| | Single DuckDB database | Single Parquet sales file | 64 Parquet sales files |
+| :--- | ---: | ---: | ---: |
+| Full download | 11.18s | 11.01s | 11.26s |
+| First query | 2.19s | 1.34s | **0.94s** |
+| Subsequent identical query | **13ms** | 281ms | 138ms |
+
+<div class="table-note">DuckDB 2.0.1 · 64 threads on an <code>m8a.16xlarge</code> in the same region as S3 · Count and total sales in Q4 2025. The first query includes attaching the database or creating Parquet views. The first query and download times are means over two passes. Repeat times are medians over eight calls. The full download included both sales (1.6bn rows) and customers (~39 GB combined) using <code>aws s3 sync</code> with <a href="#make-sure-you-optimise-s3-transfer-before-optimising-duckdb">CRT enabled</a>.</div>
+
+### Make sure you optimise S3 transfer before optimising DuckDB
+
+In [some earlier experiments with DuckDB 1.5.2](/optimising_duckdb_performance_large_ec2_instances/#s3-io), downloading 3.9 GiB using `aws s3 sync` took about 8s.  Enabling the AWS Common Runtime (CRT) transfer client cut this to about 1s.
+
+Writing 8.3 GiB of Parquet files directly from DuckDB to S3 took 8.53s.  Writing to the local SSD first and then running `aws s3 sync` took 15.79s with the default settings I used, but just **5.04s including the local write** with CRT enabled.
+
+I'd also check where DuckDB is writing its temporary files.  In the [171s example above](#how-much-does-spilling-to-disk-matter) the database was already on the local SSD.  All I changed to get this down to 39s was to move DuckDB's temporary directory off the 125 MiB/s gp3 root volume and onto that SSD.
+
+
+## Detailed results, research-ready dataset and methodology
+
+Compare thread counts on one machine, or select **EC2 machines** to compare time and cost across four machines at 64 threads. Select a cell to inspect the timings, or download the underlying data as a CSV.
+
+<QueryScaling study="synthetic" title="15 synthetic queries" followups client:visible />
+
+
+
+<QueryScaling study="tpch" title="22 TPC-H queries" followups client:visible />
+
+I've put the [research dataset on GitHub](https://github.com/RobinL/duckdb-ec2-scaling-benchmarks).  The [benchmark methodology](https://github.com/RobinL/duckdb-ec2-scaling-benchmarks#methodology) explains how I timed the queries and why I used both TPC-H and a custom dataset.
+
+The results are in a single Parquet file containing the individual timings, SQL, machine and DuckDB settings, and, where available, query plans and profiles.  The data are licensed under CC BY 4.0.
