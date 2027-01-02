@@ -31,7 +31,8 @@ export default defineConfig({
     }),
     sitemap({
       filter: (page) =>
-        !page.endsWith('/relative_costs_llms_vscode/') && !page.endsWith('/qlp/'),
+        !page.endsWith('/relative_costs_llms_vscode/') && !page.endsWith('/qlp/') &&
+        !page.endsWith('/about-garden/'),
       // These apps are hosted separately, so Astro cannot discover their routes.
       customPages: [
         'https://www.robinlinacre.com/collage_card_maker/',

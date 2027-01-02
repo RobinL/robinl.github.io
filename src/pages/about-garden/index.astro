@@ -1,0 +1,90 @@
+---
+import { designs } from '../../lib/about-garden/designs';
+import '../../lib/about-garden/review.css';
+---
+
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <meta name="robots" content="noindex" />
+    <link rel="icon" href="/favicon.png" />
+    <title>About, in bloom | Robin Linacre</title>
+  </head>
+  <body>
+    <main id="gallery">
+      <header>
+        <a href="/" class="wordmark">&gt;robinlinacre</a>
+        <a href="/about/" class="original">Original About page
+          <svg viewBox="0 0 24 24"><path d="M5 19 19 5M5 5h14v14" /></svg>
+        </a>
+      </header>
+      <h1>About, <em>in bloom</em></h1>
+      <p class="intro">Six plantings for the same page. Choose one to watch it grow.</p>
+      <nav aria-label="Garden designs">
+        {designs.map(({ id, name, description }, i) => (
+          <a href={'#' + id} class="design">
+            <div class="plate" aria-hidden="true">
+              <canvas width="720" height="328"></canvas>
+              {id === 'wreath' && <img src="/images/headshot.jpg" alt="" />}
+            </div>
+            <h2><span>0{i + 1}</span>{name}
+              <svg viewBox="0 0 24 24"><path d="M3 12h18m-7-7 7 7-7 7" /></svg>
+            </h2>
+            <p>{description}</p>
+          </a>
+        ))}
+      </nav>
+    </main>
+    <section id="viewer" aria-label="Garden preview" hidden>
+      <div class="stage">
+        <iframe title="About page" src="about:blank"></iframe>
+        <p role="alert" hidden>Couldn’t load the garden. Please refresh to try again.</p>
+      </div>
+      <div class="controls">
+        <div class="tools">
+          <a href="#" class="all" aria-label="All designs" title="All designs (Esc)">
+            <svg viewBox="0 0 24 24"><path d="M3 3h7v7H3zm11 0h7v7h-7zM3 14h7v7H3zm11 0h7v7h-7z"/></svg>
+            <span>All designs</span>
+          </a>
+          <div class="switcher">
+            <a id="prev" aria-label="Previous design" title="Previous design (←)">
+              <svg viewBox="0 0 24 24"><path d="m15 5-7 7 7 7" /></svg>
+            </a>
+            <strong aria-live="polite"></strong>
+            <a id="next" aria-label="Next design" title="Next design (→)">
+              <svg viewBox="0 0 24 24"><path d="m9 5 7 7-7 7" /></svg>
+            </a>
+          </div>
+          <div class="devices">
+            <button id="desktop" title="Actual width" aria-label="Actual width" aria-pressed="true">
+              <svg viewBox="0 0 24 24"><rect x="2" y="3" width="20" height="14" rx="2" /><path d="M8 21h8m-4-4v4"/></svg>
+            </button>
+            <button id="phone" title="Phone width" aria-label="Phone width" aria-pressed="false">
+              <svg viewBox="0 0 24 24"><rect x="6" y="2" width="12" height="20" rx="2" /><path d="M11 19h2"/></svg>
+            </button>
+          </div>
+          <div class="playback">
+            <button id="play" aria-label="Pause" title="Pause">
+              <svg viewBox="0 0 24 24"><path d="M8 5v14M16 5v14" /></svg>
+            </button>
+            <input type="range" min="0" max="1000" value="0" aria-label="Growth" />
+            <button id="replay" title="Replay this planting" aria-label="Replay">
+              <svg viewBox="0 0 24 24"><path d="M3 4v6h6M3 10a9 9 0 1 1 1 7" /></svg>
+              <span>Replay</span>
+            </button>
+            <button id="shuffle" title="Try a new planting" aria-label="Shuffle">
+              <svg viewBox="0 0 24 24"><path d="M3 6h2c6 0 7 12 13 12h3m-3-3 3 3-3 3M3 18h2c2 0 3-1 5-4m4-5c2-3 3-3 5-3h2m-3-3 3 3-3 3"/></svg>
+              <span>Shuffle</span>
+            </button>
+            <button id="bloom">Full bloom</button>
+          </div>
+        </div>
+      </div>
+    </section>
+    <script>
+      import '../../lib/about-garden/review';
+    </script>
+  </body>
+</html>
