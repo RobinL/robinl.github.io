@@ -19,9 +19,10 @@ function visitor(bee: boolean, sites: Point[], seed: number, left: number, right
     const pool = options.length ? options : sites;
     return pool[Math.floor(random() * pool.length)];
   };
-  const first = choose();
-  const second = choose(first);
-  const stops = [{ x: first.x + (bee ? -66 : 66), y: first.y - 45 }, first, second, choose(second)];
+  let to = choose();
+  let from = { x: to.x + (bee ? -66 : 66), y: to.y - 45 };
+  let leg = 0;
+  let previousFacing = bee ? 1 : -1;
   const canvas = document.createElement('canvas');
   canvas.width = canvas.height = 88;
   canvas.hidden = true;
@@ -33,12 +34,19 @@ function visitor(bee: boolean, sites: Point[], seed: number, left: number, right
     if (age < start) return;
     canvas.hidden = false;
     const time = (age - start) * 20;
-    const leg = Math.min(2, Math.floor(time / 5.8));
+    // Pick a fresh bloom after each rest, retaining only the current hop.
+    // Replay the seeded choices if a resize rebuilds a mature garden.
+    while (time >= (leg + 1) * 5.8) {
+      previousFacing = to.x > from.x ? 1 : -1;
+      from = to;
+      to = choose(from);
+      leg++;
+    }
     const u = Math.min(1, (time - leg * 5.8) / (bee ? 2.7 : 3.7));
-    const from = stops[leg], to = stops[leg + 1];
-    const { x, y, air } = flight(kind, from, to, u, seed, 'garden');
+    const { x, y, air } = flight(kind, from, to, u, seed + leg, 'garden');
     const facing = to.x > from.x ? 1 : -1;
-    const px = Math.max(left + 22, Math.min(right - 22, x - (bee ? 10 * facing : 0)));
+    const offset = previousFacing + (facing - previousFacing) * Math.min(1, u * 3);
+    const px = Math.max(left + 22, Math.min(right - 22, x - (bee ? 10 * offset : 0)));
     const py = Math.max(top + 22, y + (bee ? -6 : 6));
     canvas.style.transform = 'translate(' + (px - 22) + 'px,' + (py - 22) + 'px)';
     ctx.resetTransform();

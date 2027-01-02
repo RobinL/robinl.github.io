@@ -103,7 +103,7 @@ function plant(region: Region, kind: Planting, plots: Bed[], seed: number, wake:
       for (const layer of layers) if (layer.render(age, now, dt)) moving = true;
       if (age !== lastAge) for (const insect of wildlife) insect.render(age);
       lastAge = age;
-      return moving;
+      return moving || (wildlife.length > 0 && !reduced.matches);
     },
   };
 }
@@ -118,7 +118,6 @@ function growGarden(seed: number) {
   let previous = 0;
   let version = 0;
   let nearFooter = false;
-  const settled = 1.65;
 
   function tick(now: number) {
     frame = 0;
@@ -133,10 +132,11 @@ function growGarden(seed: number) {
     for (const [region, garden] of regions) {
       if (!garden.link.hasAttribute('data-visible')) continue;
       const age = clocks.get(region) ?? 0;
-      const next = reduced.matches ? settled : Math.min(settled, age + dt / (region === 'footer' ? 12000 : 20000));
+      // Plants finish at 1. Only visible visitors need the clock after that.
+      const next = reduced.matches ? Math.max(age, 1.65) : age + dt / (region === 'footer' ? 12000 : 20000);
       clocks.set(region, next);
       const moving = garden.render(next, now, dt);
-      active ||= moving || next < settled;
+      active ||= moving || next < 1;
     }
     if (active) frame = requestAnimationFrame(tick);
   }
