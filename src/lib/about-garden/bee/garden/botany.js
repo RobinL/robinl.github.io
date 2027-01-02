@@ -34,6 +34,31 @@ const colours = {
     'head-allium': ['#4c58bf', '#bd3775']
 };
 
+// The heart painting has its stalk at the pointed tip. Keep the blade,
+// turn its tip outwards and join the stalk at the notch between the lobes.
+// Prepare once for either the full painting or the small About page tile.
+const heartLeaves = new WeakMap();
+function heartLeaf(image) {
+    if (heartLeaves.has(image)) return heartLeaves.get(image);
+    const { width, height } = image;
+    const leaf = document.createElement('canvas');
+    leaf.width = width;
+    leaf.height = height;
+    const ctx = leaf.getContext('2d');
+    ctx.lineWidth = width * 0.045;
+    ctx.strokeStyle = '#778338';
+    ctx.beginPath();
+    ctx.moveTo(width / 2, height);
+    ctx.quadraticCurveTo(width * 0.53, height * 0.84, width / 2, height * 0.64);
+    ctx.stroke();
+    const blade = height * 0.86;
+    ctx.translate(0, blade);
+    ctx.scale(1, -1);
+    ctx.drawImage(image, 0, 0, width, blade, 0, 0, width, blade);
+    heartLeaves.set(image, leaf);
+    return leaf;
+}
+
 // Every point on a shoot carries its arrival time. Side branches, leaves and
 // flowers start there only after the growing tip has reached the joint.
 export function makeBrush(random, art, tint, echo) {
@@ -52,6 +77,9 @@ export function makeBrush(random, art, tint, echo) {
     function shoot(from, bend, tip, width, duration, woody = false) {
         const start = from.at ?? 0;
         const end = Math.min(0.92, start + duration);
+        // Fine twigs need to survive phone scaling. Limit the extra weight
+        // on taller stems, particularly sunflowers and foxgloves.
+        if (!woody && width > 1.5) width = 1.5 + (width - 1.5) * 0.39;
         const point = t => {
             const u = 1 - t;
             return {
@@ -72,7 +100,7 @@ export function makeBrush(random, art, tint, echo) {
             ctx.lineWidth = thickness;
             ctx.stroke();
             if (width > 1.8) {
-                ctx.strokeStyle = woody ? '#a77548' : '#9ba65a';
+                ctx.strokeStyle = woody ? '#a77548' : '#86934f';
                 ctx.lineWidth = thickness * 0.49;
                 ctx.stroke();
             }
@@ -84,7 +112,7 @@ export function makeBrush(random, art, tint, echo) {
         if (colours[key] && Math.abs(tint) > 0.14 && !tinted.has(key)) {
             tinted.set(key, colourWash(art(key), colours[key][tint < 0 ? 0 : 1], Math.abs(tint) * 0.85));
         }
-        const image = tinted.get(key) ?? art(key);
+        const image = key === 'leaf-heart' ? heartLeaf(art(key)) : tinted.get(key) ?? art(key);
         const { at = 0, x, y } = point;
         const { width = height * image.width / image.height, angle = 0, flip = random() < 0.5,
             anchorX = 0.5, anchorY = 1, duration = 0.28, unfold = 0, folded = false } = options;
@@ -142,7 +170,7 @@ export function makeBrush(random, art, tint, echo) {
     // Custom strokes share the same draw order and clock as the painted parts.
     // Sample all variation while designing the plant, never while drawing it.
     const custom = draw => strokes.push(draw);
-    return { shoot, stamp, leaf, head, paint, pivot, takeStems, custom, range, pick, random, tint,
+    return { shoot, stamp, leaf, head, paint: (ctx, t) => paint(ctx, t), pivot, takeStems, custom, range, pick, random, tint,
         flowers, buds, nectar, later };
 }
 

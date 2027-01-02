@@ -1,0 +1,29 @@
+---
+import '../lib/about-garden/grow.css';
+---
+
+<script>
+  // Ask Vite for a standalone bundle URL. Run it as a normal page script
+  // so it can measure the portrait and margins when it starts.
+  import gardenURL from '../lib/about-garden/grow.ts?worker&url';
+
+  // Keep the text and portrait on their original loading path. In particular,
+  // don't preload the painting code or any of its artwork with the page.
+  const garden = new URLSearchParams(location.search).get('garden');
+  const connection = (navigator as Navigator & { connection?: { saveData?: boolean } }).connection;
+  if (garden !== 'off' && !connection?.saveData) {
+    const start = () => window.setTimeout(() => {
+      const grow = () => {
+        const script = document.createElement('script');
+        script.type = 'module';
+        script.fetchPriority = 'low';
+        script.src = gardenURL;
+        document.head.append(script);
+      };
+      if (window.requestIdleCallback) window.requestIdleCallback(grow, { timeout: 1000 });
+      else grow();
+    }, 950);
+    if (document.readyState === 'complete') start();
+    else window.addEventListener('load', start, { once: true });
+  }
+</script>

@@ -132,7 +132,7 @@ function navigate() {
   const still = motion.matches || (last >= 0 && compareInBloom);
   seek(still ? duration : 0, !still);
   // The gallery hash owns browser history. Back should never reveal an empty frame.
-  if (last < 0) frame.contentWindow!.location.replace(new URL('/about/', location.href).href);
+  if (last < 0) frame.contentWindow!.location.replace(new URL('/about/?garden=off', location.href).href);
   else {
     frame.contentWindow?.scrollTo(0, 0);
     plant();

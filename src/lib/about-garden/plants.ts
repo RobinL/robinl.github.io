@@ -6,27 +6,43 @@ import { cherryCanopy } from './bee/garden/finales/blossomPetals.js';
 import { bush } from './bee/patch/fruit.js';
 import type { Art } from './art';
 
-export type Paint = (ctx: CanvasRenderingContext2D, age: number) => void;
+export type Point = { x: number; y: number };
+type Breeze = { x: number; strength: number };
+export type Paint = ((ctx: CanvasRenderingContext2D, age: number, breeze?: Breeze) => void) & { flowers?: Point[] };
 export const phase = (age: number, from: number, to: number) =>
   Math.max(0, Math.min(1, (age - from) / (to - from)));
 
 export function place(paint: Paint, x: number, y: number, scale = 1, flip = false): Paint {
-  return (ctx, t) => {
+  const draw: Paint = (ctx, t, breeze) => {
     if (t <= 0) return;
     ctx.save();
     ctx.translate(x, y);
     ctx.scale(flip ? -scale : scale, scale);
-    paint(ctx, t);
+    paint(ctx, t, breeze && {
+      x: (breeze.x - x) / (flip ? -scale : scale),
+      strength: flip ? -breeze.strength : breeze.strength,
+    });
     ctx.restore();
   };
+  draw.flowers = paint.flowers?.map(p => ({
+    x: x + p.x * (flip ? -scale : scale), y: y + p.y * scale,
+  }));
+  return draw;
+}
+
+function lean(ctx: CanvasRenderingContext2D, x: number, y: number, angle: number) {
+  ctx.translate(x, y);
+  ctx.rotate(angle);
+  ctx.translate(-x, -y);
 }
 
 // Two curving leaders follow the photograph. Taller sprays break away from
 // the circle near the cheeks, leaving the crown and lower centre open.
-export function wreath(art: Art, seed: number): Paint {
+export function wreath(art: Art, seed: number, vary = false): Paint {
   const random = gardenRandom(seed);
   const arms = [-1, 1].map(side => {
-    const { shoot, leaf, head, range, pick, paint } = makeBrush(random, art, -0.32);
+    const { shoot, leaf, head, range, pick, paint, flowers: nectar } =
+      makeBrush(random, art, vary ? random() * 1.5 - 0.75 : -0.32);
     const lower = shoot({ x: -4, y: 79 }, { x: 89, y: 82 }, { x: 89, y: 3 }, 2.7, 0.31);
     const upper = shoot(lower(1), { x: 91, y: -54 }, { x: side < 0 ? 32 : 54, y: side < 0 ? -81 : -70 }, 2, 0.37);
     for (let i = 0; i < 24; i++) {
@@ -38,6 +54,12 @@ export function wreath(art: Art, seed: number): Paint {
       leaf('rose', p, length * 0.8, angle - range(1.45, 2.5));
     }
     const flowers = side < 0 ? ['daisy', 'rose', 'allium', 'poppy'] : ['allium', 'poppy', 'rose', 'daisy'];
+    if (vary) {
+      for (let i = flowers.length - 1; i > 0; i--) {
+        const j = Math.floor(random() * (i + 1));
+        [flowers[i], flowers[j]] = [flowers[j], flowers[i]];
+      }
+    }
     flowers.forEach((type, i) => {
       const p = i < 2 ? lower(0.29 + i * 0.39) : upper(0.05 + (i - 2) * 0.47);
       const x = [59, 108, 116, 81][i] + range(-5, 4);
@@ -60,25 +82,62 @@ export function wreath(art: Art, seed: number): Paint {
         if (j >= 2) head('bluebell', p, range(7, 12), sign * 0.64);
       }
     }
-    return place(paint, 0, 0, 1, side < 0);
+    return place(Object.assign(paint, { flowers: nectar }), 0, 0, 1, side < 0);
   });
-  return (ctx, t) => {
-    arms[0](ctx, phase(t, 0, 0.89));
-    arms[1](ctx, phase(t, 0.085, 1));
+  const draw: Paint = (ctx, t, breeze) => {
+    arms.forEach((arm, i) => {
+      ctx.save();
+      if (breeze && (breeze.x > 0) === !!i) lean(ctx, 0, 79, 0.024 * breeze.strength);
+      arm(ctx, i ? phase(t, 0.085, 1) : phase(t, 0, 0.89));
+      ctx.restore();
+    });
   };
+  draw.flowers = arms.flatMap(arm => arm.flowers ?? []);
+  return draw;
 }
 
 // A 360-unit bed at the outer edge of the screen, tapering towards the prose.
-export function meadow(art: Art, seed: number, right: boolean, reach = 340): Paint {
+export function meadow(art: Art, seed: number, right: boolean, reach = 340, vary = false): Paint {
   const random = gardenRandom(seed);
   const plants: Paint[] = [];
+  const flowers: Point[] = [];
   function plant(type: string, x: number, w: number, h: number, at: number, tint = 0) {
+    if (vary) {
+      x += (random() - 0.5) * 25;
+      h = Math.min(403, h * (0.81 + random() * 0.32));
+      tint = random() * 1.8 - 0.9;
+    }
     const brush = makeBrush(random, art, tint);
     flowerGroup(brush, type, w, h, x, 6);
+    flowers.push(...brush.flowers);
     const duration = 0.97 - at;
-    plants.push((ctx, t) => brush.paint(ctx, phase(t, at, at + duration)));
+    // Keep leaves, flowers and side shoots on their own stem as it rocks.
+    const stems = brush.takeStems();
+    if (!stems.length) stems.push({ x, y: 6, length: h, paint: brush.paint });
+    plants.push((ctx, t, breeze) => {
+      const age = phase(t, at, at + duration);
+      for (const stem of stems) {
+        const distance = breeze ? Math.abs(breeze.x - stem.x) : Infinity;
+        if (!breeze || distance > 130) {
+          stem.paint(ctx, age);
+          continue;
+        }
+        ctx.save();
+        const amount = 0.055 / (1 + (distance / 58) ** 2);
+        lean(ctx, stem.x, stem.y, breeze.strength * amount * Math.min(1, 185 / stem.length));
+        stem.paint(ctx, age);
+        ctx.restore();
+      }
+    });
   }
-  if (right) {
+  if (vary) {
+    const spires = ['delphinium', 'lupin', 'foxglove', 'sunflower'];
+    const pick = () => spires.splice(Math.floor(random() * spires.length), 1)[0];
+    plant(pick(), 61, 111, 397, 0);
+    plant(pick(), 151, 124, 336, 0.065);
+    plant(random() < 0.45 ? 'queenAnne' : pick(), 214, 92, 244, 0.15);
+    plant('poppy', 79, 114, 213, 0.19);
+  } else if (right) {
     plant('delphinium', 55, 114, 409, 0.05, -0.5);
     plant('sunflower', 151, 129, 351, 0.01);
     plant('queenAnne', 214, 100, 251, 0.18);
@@ -105,7 +164,9 @@ export function meadow(art: Art, seed: number, right: boolean, reach = 340): Pai
     plant(random() < 0.5 ? 'daffodil' : 'daisy', x, 100, 95 + random() * 66, 0.26);
     low.stamp('grass', { x, y: 5, at: 0.28 }, 79, { width: 125 });
   }
-  return (ctx, t) => plants.forEach(draw => draw(ctx, t));
+  const draw: Paint = (ctx, t, breeze) => plants.forEach(paint => paint(ctx, t, breeze));
+  draw.flowers = flowers;
+  return draw;
 }
 
 // Train the branch along the top, then hang the garden's racemes from it.
@@ -171,15 +232,18 @@ export function pot(art: Art, seed: number, species: string, vessel: string): Pa
   const pot = art(vessel);
   const w = vessel === 'bowl' ? 97 : 78;
   const h = w * pot.height / pot.width;
-  return (ctx, t) => {
+  const draw: Paint = (ctx, t, breeze) => {
     ctx.save();
     ctx.globalAlpha = phase(t, 0, 0.13);
     shadow(ctx, 0, 0, w * 0.85);
     ctx.drawImage(pot, -w / 2, -h, w, h);
     ctx.translate(0, -h * 0.83);
+    if (breeze) ctx.rotate(breeze.strength * 0.055);
     crop.paint(ctx, phase(t, 0.08, 1));
     ctx.restore();
   };
+  draw.flowers = crop.flowers.map(p => ({ x: p.x, y: p.y - h * 0.83 }));
+  return draw;
 }
 
 export function cherry(art: Art, seed: number): Paint {
@@ -192,11 +256,12 @@ export function cherry(art: Art, seed: number): Paint {
     x: 310 + random() * 530, y: 209 + random() * 136, start: 0.61 + random() * 0.24,
     drift: 27 + random() * 91, size: 5 + random() * 9, spin: random() * 12, ground: 492 + random() * 22,
   }));
-  return (ctx, t) => {
+  const draw: Paint = (ctx, t, breeze) => {
     const age = phase(t, 0, 0.88);
     ctx.save();
     ctx.globalAlpha = phase(t, 0, 0.16);
     shadow(ctx, root.x, root.y + 4, 214);
+    if (breeze) lean(ctx, root.x, root.y, breeze.strength * 0.011);
     canopy.behind(ctx, age);
     trunk(ctx, age);
     canopy.above(ctx, age);
@@ -219,4 +284,6 @@ export function cherry(art: Art, seed: number): Paint {
     }
     ctx.restore();
   };
+  draw.flowers = canopy.flowers;
+  return draw;
 }

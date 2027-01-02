@@ -23,7 +23,7 @@ function load(url: string) {
   return cache.get(url)!;
 }
 
-export type Art = (name: string) => HTMLImageElement;
+export type Art = (name: string) => HTMLImageElement | HTMLCanvasElement;
 
 export async function artwork(design: Design['id']): Promise<Art> {
   const images = new Map<string, HTMLImageElement>();

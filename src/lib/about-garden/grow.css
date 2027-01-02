@@ -1,0 +1,24 @@
+.headshot {
+  position: relative;
+  z-index: 1;
+}
+
+.headshot.framed {
+  border-color: #34553b;
+  box-shadow: 0 0 0 3px white, 0 0 0 4.5px #496043, 0 10px 20px rgb(0 0 0 / 12%);
+}
+
+.about-garden {
+  display: block;
+  pointer-events: none;
+}
+
+.about-garden canvas:not([hidden]) {
+  display: block;
+  position: absolute;
+  pointer-events: auto;
+}
+
+@media print {
+  .about-garden { display: none; }
+}
