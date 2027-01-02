@@ -29,6 +29,17 @@ describe('About garden', () => {
     expect(sides).toEqual(new Set(['meadow', 'pots', 'beans', 'orchard', 'cherry']));
   });
 
+  it('chooses one of four climbers only for a desktop wreath', () => {
+    const species = new Set<string>();
+    for (const seed of seeds) {
+      const garden = chooseGarden(seed, true);
+      expect(Boolean(garden.climber)).toBe(garden.portrait === 'wreath');
+      if (garden.climber) species.add(garden.climber);
+      expect(chooseGarden(seed, false).climber).toBeUndefined();
+    }
+    expect(species).toEqual(new Set(['sweetPea', 'rose', 'clematis', 'wisteria']));
+  });
+
   it('restores the same planting when the available space changes back', () => {
     const seed = 0xffffffff;
     const original = chooseGarden(seed, true);

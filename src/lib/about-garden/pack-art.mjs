@@ -18,6 +18,12 @@ const family = name => [name, name + '-leaf', name + '-flower'];
 const bloom = name => ['centre', 'petal-1', 'petal-2', 'petal-3'].map(part => 'bloom-' + name + '-' + part);
 const groups = {
   wreath: ['leaf-lance', 'leaf-sprig', 'leaf-rose', 'head-daisy', 'head-allium', 'head-rose', 'head-poppy', 'head-bluebell', ...bloom('cornflower')],
+  clematis: bloom('clematis'),
+  sweetPea: [
+    'bloom-ranunculus-petal-1', 'bloom-ranunculus-petal-2',
+    'bloom-cosmos-petal-2', 'bloom-cosmos-petal-3',
+    'bloom-geranium-petal-1', 'bloom-geranium-petal-3', 'bloom-anemone-petal-3',
+  ],
   meadow: [
     ...[...names.keys()].filter(name => /^(leaf-|bloom-|fern|grass|head-(daisy|foxglove|poppy))/.test(name)),
     ...['cosmos', 'geranium', 'poppy', 'anemone', 'dahlia', 'clematis', 'zinnia', 'flax', 'coreopsis']

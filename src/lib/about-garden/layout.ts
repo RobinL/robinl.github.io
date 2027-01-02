@@ -1,6 +1,8 @@
-import type { Planting } from './planting';
+import type { Climber, Planting } from './planting';
 import type { Art } from './art';
 import type { Design } from './designs';
+import { garland } from './bee/garden/climber';
+import { makeBrush } from './bee/garden/botany';
 import { gardenRandom } from './bee/garden/planting';
 import { cherry, meadow, phase, place, pot, trained, sprig, wreath, wisteria, type Paint } from './plants';
 
@@ -49,6 +51,24 @@ export type Bed = {
   draw: Paint; fixed?: boolean; delay?: number;
 };
 export type Region = 'portrait' | 'footer' | 'left' | 'right';
+
+// Anchor the two arms just inside the portrait rim. Shorter, finer sprays
+// leave the margins clear when the trees or tall flowers reach the photo.
+export function garlandBeds(wreath: Bed, species: Climber, art: Art, seed: number, compact: boolean): Bed[] {
+  const centre = wreath.x + wreath.width / 2;
+  const width = Math.min(compact ? 245 : 470, centre - 95);
+  const scale = compact ? 0.78 : 1;
+  return [false, true].map(right => {
+    const random = gardenRandom(seed + 731 + Number(right));
+    const brush = makeBrush(random, art, random() * 1.6 - 0.8);
+    garland(brush, width / scale - 50, species);
+    const draw = Object.assign(brush.paint, { flowers: brush.flowers });
+    return {
+      x: right ? centre + 78 : centre - 78 - width, y: wreath.y, width, height: wreath.height,
+      draw: place(draw, right ? 0 : width, 102, scale, !right), delay: 0.26,
+    };
+  });
+}
 
 // A row of two pots in a narrow margin, or three when there is space.
 // In the footer, keep the line of pots centred beneath the text.

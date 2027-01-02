@@ -1,6 +1,6 @@
 import { breeze } from './wind';
-import { beds, type Bed, type Region } from './layout';
-import { chooseGarden, type Planting } from './planting';
+import { beds, garlandBeds, type Bed, type Region } from './layout';
+import { chooseGarden, type Climber, type Planting } from './planting';
 import { phase } from './plants';
 import { loadArt } from './sheets';
 import { visitors } from './visitors';
@@ -143,14 +143,25 @@ function growGarden(seed: number) {
     wake();
   });
 
-  async function add(region: Region, kind: Planting, offset: number) {
+  async function add(region: Region, kind: Planting, offset: number, climber?: Climber, compact = false) {
     const revision = version;
     try {
-      const art = await loadArt(kind);
+      const [art, petals] = await Promise.all([
+        loadArt(kind),
+        climber === 'sweetPea' || climber === 'clematis'
+          ? loadArt(climber).catch(() => null) : undefined,
+      ]);
       if (revision !== version) return;
       const plots = beds(document, kind, art, seed + offset, region);
       if (!plots.length) return;
+      // If the optional petals fail to load, the original wreath still grows.
+      const species = petals === null ? undefined : climber;
+      if (species) {
+        const vine = (name: string) => petals && name.startsWith('bloom-') ? petals(name) : art(name);
+        plots.unshift(...garlandBeds(plots[0], species, vine, seed, compact));
+      }
       const garden = plant(region, kind, plots, seed + offset, wake);
+      if (species) garden.link.dataset.climber = species;
       if (kind === 'wreath') portrait.classList.add('framed');
       regions.set(region, garden);
       garden.render(clocks.get(region) ?? 0);
@@ -162,7 +173,8 @@ function growGarden(seed: number) {
 
   let lastLayout = '';
   function layout() {
-    const wide = article.getBoundingClientRect().left >= 175;
+    const margin = article.getBoundingClientRect().left;
+    const wide = margin >= 175;
     const photo = portrait.getBoundingClientRect();
     const layoutKey = [document.documentElement.clientWidth, wide ? innerHeight : 0,
       photo.width, Math.round(photo.top + scrollY), Math.round(footer.getBoundingClientRect().bottom + scrollY)].join();
@@ -174,7 +186,16 @@ function growGarden(seed: number) {
     regions.clear();
     portrait.classList.remove('framed');
     const garden = chooseGarden(seed, wide);
-    add('portrait', garden.portrait, 0);
+    // Reserve space above the tallest border, including after scrolling back to the top.
+    const space = innerHeight - (photo.bottom + scrollY + 20);
+    const compact = [garden.left, garden.right].some(kind => {
+      if (!kind) return false;
+      if (kind === 'pots') return space < 300;
+      if (kind === 'meadow') return space < Math.min(margin, 545) * 1.52;
+      if (kind === 'cherry') return space < Math.min(margin, 800);
+      return space < Math.min(margin * 1.11, 580);
+    });
+    add('portrait', garden.portrait, 0, garden.climber, compact);
     if (garden.left && garden.right) {
       add('left', garden.left, 271);
       add('right', garden.right, 1547);

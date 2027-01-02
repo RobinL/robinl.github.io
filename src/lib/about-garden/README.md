@@ -8,6 +8,12 @@ planting from the borders. On wide screens each of the bean and orchard
 plantings has a 20% chance of replacing one margin. A weeping cherry can
 still grow on the right. See `planting.ts` for the combinations.
 
+Desktop wreaths extend into a garland. Compare sweet peas (seed 20),
+roses (23), wisteria (26) and clematis (32) above the same layout of pots.
+Where tall borders reach the photo, the arms stay inside the text column.
+Roses and wisteria use the wreath sheet. Sweet peas and clematis load their
+own small petal sheet only when selected.
+
 To compare the designs on a wide screen, use seeds 2 (berries, apple tree and
 flowers), 11 (wreath and meadow), and 16 (beans and cherry blossom). On a phone,
 try seed 21 for a meadow and pots. The mobile footer appears as you scroll.
@@ -32,7 +38,7 @@ same seed, while Shuffle generates another planting.
 The canvas painters in `bee/` and images in `art/` come from
 [RobinL/bee_letters at 47791c2](https://github.com/RobinL/bee_letters/tree/47791c21c406b52cb4a4bccd6a94c7170003355c/src).
 The modules follow the source paths, except that planting.js and climber.js
-contain only gardenRandom and raceme (exported here). The blog adapts the
+contain gardenRandom and the adapted climber and garland painters. The blog adapts the
 insect art and flight paths for canvas, trims unused flower families, slims
 stems and corrects the orientation of heart leaves.
 Images are from assets/images/{garden,flower/bloom,patch},

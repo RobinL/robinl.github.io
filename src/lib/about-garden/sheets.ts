@@ -1,13 +1,14 @@
 import { patchArt } from './bee/patch/watercolours';
 import positions from './sheets/positions.json';
 import type { Art } from './art';
-import type { Planting } from './planting';
+
+type Sheet = keyof typeof positions;
 
 const urls = import.meta.glob<string>('./sheets/*.webp', {
   eager: true, query: '?url&no-inline', import: 'default',
 });
 
-async function unpack(kind: Planting): Promise<Art> {
+async function unpack(kind: Sheet): Promise<Art> {
   const sheet = new Image();
   sheet.fetchPriority = 'low';
   sheet.src = urls['./sheets/' + kind + '.webp'];
@@ -28,8 +29,8 @@ async function unpack(kind: Planting): Promise<Art> {
   return kind === 'pots' || kind === 'orchard' ? patchArt(tile) : tile;
 }
 
-const available = new Map<Planting, Promise<Art>>();
-export function loadArt(kind: Planting) {
+const available = new Map<Sheet, Promise<Art>>();
+export function loadArt(kind: Sheet) {
   if (!available.has(kind)) available.set(kind, unpack(kind));
   return available.get(kind)!;
 }

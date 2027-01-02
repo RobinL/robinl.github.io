@@ -3,6 +3,9 @@ import { gardenRandom } from './bee/garden/planting.js';
 export type Planting = 'wreath' | 'meadow' | 'pots' | 'cherry' | 'orchard' | 'beans';
 export type Border = 'meadow' | 'pots';
 
+const climbers = ['clematis', 'rose', 'wisteria', 'sweetPea'] as const;
+export type Climber = typeof climbers[number];
+
 // Pick the composition separately from all brushwork. Keep it stable as the
 // address bar moves, fonts load or the reader turns their phone sideways.
 export function chooseGarden(seed: number, wide: boolean) {
@@ -18,6 +21,7 @@ export function chooseGarden(seed: number, wide: boolean) {
     const onLeft = cherry || random() < 0.5;
     return {
       portrait,
+      climber: portrait === 'wreath' ? climbers[Math.floor(random() * climbers.length)] : undefined,
       left: special && onLeft ? special : border,
       right: cherry ? 'cherry' : special && !onLeft ? special : border,
     } as const;
