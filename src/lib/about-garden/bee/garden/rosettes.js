@@ -1,3 +1,4 @@
+import { deflection } from '../../wind';
 // Each petal has a hinge on the disc. Viewed obliquely, petals on the
 // near side dip towards us and the far ones rise behind the bud.
 const clamp = n => Math.min(1, Math.max(0, n));
@@ -50,7 +51,7 @@ export function rosette(type, point, size, lean, art, echo, range) {
         const age = clamp((t - start) / duration);
         ctx.save();
         ctx.translate(point.x, point.y);
-        ctx.rotate(lean * age);
+        ctx.rotate(lean * age + 0.13 * deflection(ctx, lean));
         ctx.scale(size, size);
         // The green sepals cup the bud, then spread beneath the rays.
         const bud = Math.sin(Math.min(1, age * 1.5) * Math.PI);

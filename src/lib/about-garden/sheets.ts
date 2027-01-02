@@ -1,3 +1,4 @@
+import { patchArt } from './bee/patch/watercolours';
 import positions from './sheets/positions.json';
 import type { Art } from './art';
 import type { Planting } from './planting';
@@ -19,7 +20,12 @@ async function unpack(kind: Planting): Promise<Art> {
     tile.getContext('2d')!.drawImage(sheet, x, y, w, h, 0, 0, w, h);
     tiles.set(key, tile);
   }
-  return key => tiles.get(key)!;
+  const tile = (key: string) => {
+    const image = tiles.get(key);
+    if (!image) throw new Error(`Missing ${key} in ${kind}`);
+    return image;
+  };
+  return kind === 'pots' || kind === 'orchard' ? patchArt(tile) : tile;
 }
 
 const available = new Map<Planting, Promise<Art>>();

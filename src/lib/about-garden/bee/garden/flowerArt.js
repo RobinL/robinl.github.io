@@ -1,3 +1,4 @@
+import { deflection } from '../../wind';
 import { gardenRandom } from './planting.js';
 
 // Paint a small part once per plant, using its own seed. All its flowers
@@ -89,7 +90,7 @@ export function unfold(brush, point, diameter, angle, paint, duration = 0.37) {
         const scale = ease(age * 1.34) * diameter / 64;
         ctx.save();
         ctx.translate(point.x, point.y);
-        ctx.rotate(angle * (1.27 - age * 0.27));
+        ctx.rotate(angle * (1.27 - age * 0.27) + 0.16 * deflection(ctx, angle));
         ctx.scale(scale, scale);
         paint(ctx, age);
         ctx.restore();

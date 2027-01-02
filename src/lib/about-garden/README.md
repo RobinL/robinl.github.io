@@ -4,13 +4,26 @@ On `/about/` each visit gets a new seed. Use `/about/?garden=11` to reproduce a
 planting or `/about/?garden=off` for the plain page. A resize keeps the seed.
 With at least 175 CSS pixels beside the article, the garden grows in the margins.
 Otherwise it grows below the footer. The portrait always gets a different
-planting from the borders. See `planting.ts` for the combinations.
+planting from the borders. On wide screens each of the bean and orchard
+plantings has a 20% chance of replacing one margin. A weeping cherry can
+still grow on the right. See `planting.ts` for the combinations.
+
+To compare the designs on a wide screen, use seeds 2 (berries, apple tree and
+flowers), 11 (wreath and meadow), and 16 (beans and cherry blossom). On a phone,
+try seed 21 for a meadow and pots. The mobile footer appears as you scroll.
+
+`wind.ts` measures the attachment point of each painted part in canvas
+coordinates. Gusts travel across each bed every 8–12 seconds. Mouse movement
+adds short, local pulses. Reduced motion disables both. The painter reuses
+the still cherry canopy, leaving individual sprigs free to move.
 
 `AboutGarden.astro` waits for the page to load and the browser to be idle before
 requesting the renderer. Save Data skips it. Each planting loads one small WebP
 sheet, shared by both sides. The footer sheet waits until the reader approaches.
-Run `node src/lib/about-garden/pack-art.mjs` to rebuild the sheets and tile
-coordinates after changing the source paintings. Commit the outputs in `sheets/`.
+To repack the sheets, point the script at the Bee Letters source directory
+at the revision linked below, e.g. `node src/lib/about-garden/pack-art.mjs ../bee_letters/src`.
+It reads the original gallery paintings from `art/` and the additional fruit
+and petal paintings from Bee Letters. Commit the outputs in `sheets/`.
 
 The six studies at `/about-garden/` load `/about/?garden=off` in a same-origin
 frame and use the original artwork. Each hash selects a design. Replay uses the

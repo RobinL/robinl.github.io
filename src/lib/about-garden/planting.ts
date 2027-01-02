@@ -1,6 +1,6 @@
 import { gardenRandom } from './bee/garden/planting.js';
 
-export type Planting = 'wreath' | 'meadow' | 'pots' | 'cherry';
+export type Planting = 'wreath' | 'meadow' | 'pots' | 'cherry' | 'orchard' | 'beans';
 export type Border = 'meadow' | 'pots';
 
 // Pick the composition separately from all brushwork. Keep it stable as the
@@ -13,7 +13,14 @@ export function chooseGarden(seed: number, wide: boolean) {
   const border: Border = random() < 0.5 ? 'meadow' : 'pots';
   if (wide) {
     const portrait = border === 'pots' || random() < 0.5 ? 'wreath' : 'pots';
-    return { portrait, left: border, right: random() < 1 / 3 ? 'cherry' : border } as const;
+    const cherry = random() < 1 / 3;
+    const special = random() < 0.4 ? (random() < 0.5 ? 'orchard' : 'beans') : undefined;
+    const onLeft = cherry || random() < 0.5;
+    return {
+      portrait,
+      left: special && onLeft ? special : border,
+      right: cherry ? 'cherry' : special && !onLeft ? special : border,
+    } as const;
   }
   const portrait = (['wreath', 'meadow', 'pots'] as const)[Math.floor(random() * 3)];
   const footer = portrait === 'meadow' ? 'pots' : portrait === 'pots' ? 'meadow' : border;

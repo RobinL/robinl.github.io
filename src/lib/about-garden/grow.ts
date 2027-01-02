@@ -1,3 +1,4 @@
+import { breeze } from './wind';
 import { beds, type Bed, type Region } from './layout';
 import { chooseGarden, type Planting } from './planting';
 import { phase } from './plants';
@@ -7,7 +8,7 @@ import { visitors } from './visitors';
 const reduced = matchMedia('(prefers-reduced-motion: reduce)');
 const beeLetters = 'https://www.robinlinacre.com/bee_letters/';
 
-function layer({ x, y, width, height, draw, delay = 0 }: Bed) {
+function layer({ x, y, width, height, draw, delay = 0 }: Bed, seed: number) {
   const canvas = document.createElement('canvas');
   const ratio = Math.min(devicePixelRatio, 2);
   canvas.width = Math.round(width * ratio);
@@ -17,33 +18,25 @@ function layer({ x, y, width, height, draw, delay = 0 }: Bed) {
   });
   const ctx = canvas.getContext('2d')!;
   ctx.scale(ratio, ratio);
-  // A short push in the direction of travel, followed by a damped return.
-  // Touch scrolling never starts a sway. The clock sleeps again at rest.
-  let brushX = 0, direction = 0, until = 0;
-  let strength = 0, speed = 0;
+  const wind = breeze(ctx, ratio, seed);
+  let wasMoving = false;
   let finished = false;
   return {
     canvas,
     brush(px: number, py: number, dx: number) {
       if (px < x || px > x + width || py < y || py > y + height) return;
-      brushX = px - x;
-      direction = Math.sign(dx) || direction || (brushX < width / 2 ? 1 : -1);
-      until = performance.now() + 130;
+      wind.brush(px - x, py - y, dx, performance.now());
     },
-    render(age: number, now: number, dt: number) {
-      const target = !reduced.matches && now < until ? direction : 0;
-      if (age <= delay || (finished && !target && !strength)) return false;
-      const seconds = Math.min(0.05, dt / 1000);
-      speed += (155 * (target - strength) - 12 * speed) * seconds;
-      strength += speed * seconds;
-      if (reduced.matches || (!target && Math.abs(strength) + Math.abs(speed) * 0.1 < 0.012)) {
-        strength = speed = 0;
-      }
+    render(age: number, now: number) {
+      if (age <= delay) return false;
+      const moving = wind.update(now, reduced.matches);
+      if (finished && !moving && !wasMoving) return false;
+      wasMoving = moving;
       finished = age >= 1;
       ctx.clearRect(0, 0, width + 1, height + 1);
-      ctx.imageSmoothingQuality = finished && !strength ? 'high' : 'medium';
-      draw(ctx, phase(age, delay, 1), strength ? { x: brushX, strength } : undefined);
-      return !!strength;
+      ctx.imageSmoothingQuality = finished ? 'high' : 'medium';
+      draw(ctx, phase(age, delay, 1));
+      return moving;
     },
   };
 }
@@ -76,7 +69,7 @@ function plant(region: Region, kind: Planting, plots: Bed[], seed: number, wake:
     width: Math.max(...plots.map(b => b.x + b.width - x)) + 'px',
     height: Math.max(...plots.map(b => b.y + b.height - y)) + 'px',
   });
-  const layers = plots.map(b => layer({ ...b, x: b.x - x, y: b.y - y }));
+  const layers = plots.map((b, i) => layer({ ...b, x: b.x - x, y: b.y - y }, seed + i * 17));
   const wildlife = visitors(region, plots, seed);
   for (const { canvas } of wildlife) {
     canvas.style.left = -x + 'px';
@@ -98,9 +91,9 @@ function plant(region: Region, kind: Planting, plots: Bed[], seed: number, wake:
   let lastAge = 0;
   return {
     link,
-    render(age: number, now = 0, dt = 0) {
+    render(age: number, now = performance.now()) {
       let moving = false;
-      for (const layer of layers) if (layer.render(age, now, dt)) moving = true;
+      for (const layer of layers) if (layer.render(age, now)) moving = true;
       if (age !== lastAge) for (const insect of wildlife) insect.render(age);
       lastAge = age;
       return moving || (wildlife.length > 0 && !reduced.matches);
@@ -132,10 +125,10 @@ function growGarden(seed: number) {
     for (const [region, garden] of regions) {
       if (!garden.link.hasAttribute('data-visible')) continue;
       const age = clocks.get(region) ?? 0;
-      // Plants finish at 1. Only visible visitors need the clock after that.
+      // Plants finish at 1. Visible visitors and breezes continue after that.
       const next = reduced.matches ? Math.max(age, 1.65) : age + dt / (region === 'footer' ? 12000 : 20000);
       clocks.set(region, next);
-      const moving = garden.render(next, now, dt);
+      const moving = garden.render(next, now);
       active ||= moving || next < 1;
     }
     if (active) frame = requestAnimationFrame(tick);

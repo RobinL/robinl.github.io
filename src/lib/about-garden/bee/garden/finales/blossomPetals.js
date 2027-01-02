@@ -1,3 +1,4 @@
+import { deflection } from '../../../wind';
 import { colourWash } from '../botany.js';
 import { treeLayer } from './treeLayer.js';
 
@@ -220,7 +221,7 @@ function blossomLayer(sprites, twigs = []) {
     };
 }
 
-export function cherryCanopy(sprays, nest, random, art, habit) {
+export function cherryCanopy(sprays, nest, random, art, habit, rustle = false) {
     const colours = habit === 'vase' ? ivory : habit === 'weeping' ? rose : pink;
     const range = (a, b) => a + random() * (b - a);
     const petals = colours.map(palette => cherryFlower(random, palette));
@@ -229,7 +230,7 @@ export function cherryCanopy(sprays, nest, random, art, habit) {
     const clouds = bunches.map((base, i) => Array.from({ length: 3 }, () => truss(random, base, petals, i)));
     const leaf = art('leaf-rose');
     const warmth = range(-0.43, 0.42);
-    const back = [], front = [], buds = [], twigs = [];
+    const back = [], front = [], buds = [], twigs = [], sprigs = [];
     function place(root, layer, image, x, y, size, angle, aspect, at) {
         const half = size * 0.54;
         const px = Math.min(1046 - half, Math.max(234 + half, x));
@@ -271,10 +272,18 @@ export function cherryCanopy(sprays, nest, random, art, habit) {
             const y = p.y + Math.sin(angle) * r * d * 0.79;
             const size = range(11, 21);
             const startBud = Math.min(0.89, start + range(0.062, 0.183));
+            const previous = buds.length;
             place(p, buds, petals[Math.floor(range(1, 4.9))], x, y, size, angle, range(0.7, 1), startBud);
+            // Leave one exposed flower per cluster free to nod above
+            // the cached crown, keeping its twig attached at the base.
+            if (rustle && i === 0 && buds.length > previous) {
+                const bud = buds.pop();
+                sprigs.push({ root: p, drop: bud.y - p.y, branches: [twigs.pop()], petals: [bud] });
+            }
             if (i % 2) place(p, front, leaf, x - 4, y + 2, size * 0.71, angle, 1.35, start);
         }
         if (!p.hanging) continue;
+        const twigStart = twigs.length, frontStart = front.length, budStart = buds.length;
         const reach = range(-22, 22);
         const drop = habit === 'weeping' ? Math.max(23, Math.min(range(86, 154), range(455, 498) - p.y))
             : range(47, 81);
@@ -295,13 +304,33 @@ export function cherryCanopy(sprays, nest, random, art, habit) {
             place(node, buds, petals[i % 3 + 1], x, y, 22 - f * 12, i * 1.4, range(0.72, 1), at);
             if (i % 3 === 1) place(node, front, leaf, x + side * 6, y, 12, side * 1.93, 1.43, at);
         }
+        if (rustle) {
+            // Carry the twig, its little side shoots and all their blossoms
+            // together about the point where they attach to the branch.
+            sprigs.push({
+                root: p, drop, branches: twigs.splice(twigStart),
+                petals: front.splice(frontStart).concat(buds.splice(budStart))
+            });
+        }
     }
     const flowers = [];
-    for (const { x, y, size } of [...buds].reverse()) {
+    for (const { x, y, size } of buds.concat(sprigs.flatMap(s => s.petals)).reverse()) {
         if (size > 17 && flowers.every(p => Math.hypot(p.x - x, p.y - y) > 57)) flowers.push({ x, y });
     }
     return {
         flowers,
+        rustle(ctx, t) {
+            for (const { root, drop, branches, petals } of sprigs) {
+                if (t < root.at) continue;
+                ctx.save();
+                ctx.translate(root.x, root.y);
+                ctx.rotate(-0.11 * deflection(ctx, drop, -drop * 0.72));
+                ctx.translate(-root.x, -root.y);
+                paintTwigs(ctx, branches, t, 0, branches.length);
+                paintPetals(ctx, petals, t, 0, petals.length);
+                ctx.restore();
+            }
+        },
         petal: colours[2],
         behind: blossomLayer(back.sort(byTime), twigs.sort(byTime)),
         above: blossomLayer(front.sort(byTime).concat(buds.sort(byTime)))

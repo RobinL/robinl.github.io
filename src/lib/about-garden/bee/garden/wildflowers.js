@@ -1,3 +1,4 @@
+import { deflection } from '../../wind';
 // Shade, body and sunlit rim. A clump shares a family of washes.
 const colours = {
     lupin: [
@@ -91,7 +92,7 @@ function unfold(brush, images, point, size, angle, aspect = 1, anchor = 0) {
         const open = Math.sin(Math.min(1, (t - start) / duration) * Math.PI / 2);
         ctx.save();
         ctx.translate(point.x, point.y);
-        ctx.rotate(angle * open);
+        ctx.rotate(angle * open + 0.21 * deflection(ctx, angle));
         ctx.scale(size * open * aspect / 32, size * open / 32);
         ctx.drawImage(image, -16, -16 - anchor, 32, 32);
         ctx.restore();

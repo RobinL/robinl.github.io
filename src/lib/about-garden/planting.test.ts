@@ -14,15 +14,19 @@ describe('About garden', () => {
     ]));
   });
 
-  it('allows a cherry on the right of each wide layout and never repeats the portrait', () => {
-    const triples = seeds.map(seed => {
+  it('reserves the new crops for the margins and keeps blossom on the right', () => {
+    const sides = new Set<string>();
+    for (const seed of seeds) {
       const { portrait, left, right } = chooseGarden(seed, true);
-      return [portrait, left, right].join('/');
-    });
-    expect(new Set(triples)).toEqual(new Set([
-      'pots/meadow/meadow', 'pots/meadow/cherry', 'wreath/meadow/meadow',
-      'wreath/meadow/cherry', 'wreath/pots/pots', 'wreath/pots/cherry',
-    ]));
+      if (!left || !right) throw new Error('Expected both desktop margins');
+      expect(['wreath', 'pots']).toContain(portrait);
+      expect(left).not.toBe('cherry');
+      expect([left, right]).not.toContain(portrait);
+      expect([left, right].filter(side => side === 'beans' || side === 'orchard').length).toBeLessThan(2);
+      sides.add(left);
+      sides.add(right);
+    }
+    expect(sides).toEqual(new Set(['meadow', 'pots', 'beans', 'orchard', 'cherry']));
   });
 
   it('restores the same planting when the available space changes back', () => {

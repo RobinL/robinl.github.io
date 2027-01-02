@@ -1,3 +1,4 @@
+import { deflection } from '../../wind';
 const phase = (t, start, end) => Math.max(0, Math.min(1, (t - start) / (end - start)));
 
 // A later flower can drop without setting fruit. Keep the first fruit
@@ -134,7 +135,7 @@ export function bush({ species, cultivar = species, height, width, pickSide = 0 
                     const colour = setting ? 0 : green ? phase(t, Math.min(0.95, close + 0.129), Math.min(1, close + 0.162)) : 1;
                     ctx.save();
                     ctx.translate(x, terminal.y);
-                    ctx.rotate(angle);
+                    ctx.rotate(angle - 0.19 * deflection(ctx, angle));
                     ctx.translate(0, 0.44 * size);
                     ripen(ctx, green, ripe, size, colour);
                     ctx.restore();

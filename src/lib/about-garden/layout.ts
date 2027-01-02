@@ -1,8 +1,10 @@
+import type { Planting } from './planting';
 import type { Art } from './art';
 import type { Design } from './designs';
 import { gardenRandom } from './bee/garden/planting';
-import { cherry, meadow, phase, place, pot, sprig, wreath, wisteria, type Paint } from './plants';
+import { cherry, meadow, phase, place, pot, trained, sprig, wreath, wisteria, type Paint } from './plants';
 
+const crops = ['pepper', 'blueberry', 'tomato', 'strawberry', 'aubergine'];
 const flowerTypes = ['allium', 'poppy', 'rose', 'allium'];
 
 // Illustrate the index with close-ups of the same drawings as the full pages.
@@ -58,7 +60,7 @@ function kitchen(art: Art, seed: number, region: Region, width: number, bottom: 
   const count = fixed && span < 316 ? 2 : 3;
   const step = span / count;
   const scale = Math.min(step / 168, fixed ? bottom / 294 : 0.82);
-  const species = ['tomato', 'aubergine', 'pepper'];
+  const species = [...crops];
   const vessels = ['clay', 'bowl', 'blue'];
   const pick = (list: string[]) => list.splice(Math.floor(random() * list.length), 1)[0];
   return Array.from({ length: count }, (_, i) => {
@@ -67,14 +69,14 @@ function kitchen(art: Art, seed: number, region: Region, width: number, bottom: 
     return {
       x: x - step / 2, y: bottom - 282 * scale, width: step, height: 282 * scale,
       fixed, delay: i * 0.07,
-      draw: place(pot(art, seed + i, pick(species), pick(vessels)), step / 2, 265 * scale, size),
+      draw: place(pot(art, seed + i, pick(species), pick(vessels), true), step / 2, 265 * scale, size),
     };
   });
 }
 
 // A bed is a tightly bounded transparent canvas. Its coordinates are either
 // in the About document or in a margin that stays fixed as the reader scrolls.
-export function beds(doc: Document, id: Design['id'], art: Art, seed: number, region?: Region): Bed[] {
+export function beds(doc: Document, id: Design['id'] | Planting, art: Art, seed: number, region?: Region): Bed[] {
   const screen = doc.documentElement;
   const width = screen.clientWidth;
   const height = screen.clientHeight;
@@ -103,7 +105,7 @@ export function beds(doc: Document, id: Design['id'], art: Art, seed: number, re
         const scale = Math.min(w / 343, h / 429);
         const sides = region && fixed ? [region === 'right'] : both;
         return sides.map(right => {
-          const bedSeed = seed + Number(right) + (foot ? 2 : 0);
+          const bedSeed = seed + (right && region ? 1039 : Number(right)) + (foot ? 2 : 0);
           return {
             x: right ? width - w : 0, y: bottom - h,
             width: w, height: h, fixed, delay: (right ? 0.075 : 0) + (foot ? 0.18 : 0),
@@ -157,7 +159,6 @@ export function beds(doc: Document, id: Design['id'], art: Art, seed: number, re
       const space = photo.left - column.left;
       if (space < 30) return [];
       const random = gardenRandom(seed);
-      const crops = ['pepper', 'aubergine', 'tomato'];
       const offset = Math.floor(random() * crops.length);
       const blueFirst = random() < 0.5;
       return both.flatMap(right => {
@@ -172,7 +173,7 @@ export function beds(doc: Document, id: Design['id'], art: Art, seed: number, re
           }
           return {
             x: at - 90 * size, y: bottom - 265 * size, width: 180 * size, height: 276 * size,
-            draw: place(pot(art, seed + index, species, potName), 90 * size, 265 * size, size),
+            draw: place(pot(art, seed + index, species, potName, !!region), 90 * size, 265 * size, size),
             delay: index * 0.06,
           };
         }
@@ -182,6 +183,16 @@ export function beds(doc: Document, id: Design['id'], art: Art, seed: number, re
         return [main, vessel(edge, 0.49, right ? 'tomato' : 'aubergine', 'bowl', right ? 3 : 2)];
       });
     }
+    case 'beans':
+    case 'orchard': {
+      const right = region === 'right';
+      const scale = Math.min((margin - 12) / 250, height / 312, 2.1);
+      const w = 250 * scale, h = 276 * scale;
+      return [{
+        x: right ? width - w : 0, y: height - h, width: w, height: h, fixed: true,
+        draw: place(trained(art, seed, id), w / 2, h - 18 * scale, scale, right),
+      }];
+    }
     case 'cherry': {
       const fixed = margin >= 175;
       const w = fixed ? Math.min(margin - 6, 800) : room + 47;
@@ -189,7 +200,7 @@ export function beds(doc: Document, id: Design['id'], art: Art, seed: number, re
       const h = scale * 511;
       return [{
         x: width - w, y: fixed ? height - h : y + photo.height + 8 - h, width: w, height: h, fixed,
-        draw: place(cherry(art, seed), -191 * scale, -24 * scale, scale),
+        draw: place(cherry(art, seed, !!region), -191 * scale, -24 * scale, scale),
       }];
     }
   }

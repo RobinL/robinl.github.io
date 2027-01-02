@@ -1,3 +1,4 @@
+import { deflection } from '../../wind';
 import { wildflowers } from './wildflowers.js';
 import { rosette } from './rosettes.js';
 import { daffodil, pansy } from './springFlowers.js';
@@ -117,13 +118,14 @@ export function makeBrush(random, art, tint, echo) {
         const { width = height * image.width / image.height, angle = 0, flip = random() < 0.5,
             anchorX = 0.5, anchorY = 1, duration = 0.28, unfold = 0, folded = false } = options;
         const end = Math.min(1, at + duration);
+        const flex = key.includes('leaf') ? 0.32 : key.startsWith('bloom-') ? 0.065 : 0.17;
         strokes.push((ctx, t) => {
             if (t <= at) return;
             const p = progress(t, at, end);
             const scale = Math.sin(p * Math.PI / 2);
             ctx.save();
             ctx.translate(x, y);
-            ctx.rotate(angle - unfold * (1 - p));
+            ctx.rotate(angle - unfold * (1 - p) + flex * deflection(ctx, angle));
             // A rolled leaf or a closed bud lengthens before it spreads.
             const spread = folded ? scale * (0.22 + 0.78 * p * (2 - p)) : scale;
             ctx.scale(flip ? -spread : spread, scale);
