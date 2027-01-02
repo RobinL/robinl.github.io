@@ -128,7 +128,7 @@ export function limb({ custom, range }, a, b, c, base, end, plum) {
         ctx.beginPath();
         edge(ctx, -1);
         edge(ctx, 1, true);
-        stroke(ctx, plum ? '#543c36' : '#61442e', 1.56);
+        stroke(ctx, plum ? '#543c36' : '#61442e', 1.1);
         ctx.fillStyle = plum ? '#84584a' : base < 4 ? '#9d6739' : '#926947';
         ctx.fill();
         ctx.beginPath();
@@ -261,13 +261,22 @@ function leaves({ species, width, height }, { range, pick, shoot, stamp }, spur,
         stamp(species + '-leaf', p, length, { angle, anchorX: forms[species].leaf, anchorY: 0.97,
             unfold: angle * 0.69, folded: true, duration: range(0.19, 0.32) });
     }
-    leaf({ ...spur, at: start }, side * range(0.8, 2.06));
-    leaf({ ...spur, at: start + 0.043 }, -side * range(0.68, 1.83));
-    const tip = { x: spur.x + side * range(0, 9), y: Math.max(17 - height, spur.y - range(4, 17)) };
-    const stem = shoot({ ...spur, at: start + range(0.04, 0.28) },
-        { x: spur.x, y: tip.y + 2 }, tip, 1.44, 0.125);
-    leaf(stem(0.54), -side * range(0.3, 1.52));
-    leaf(stem(1), side * range(0.01, 0.91));
+    // Small leaves along two diverging shoots fill the space between wires
+    // without hiding the shape of the trained branches.
+    for (const sign of sides) {
+        const root = { ...spur, at: start + range(0, 0.11) };
+        const tip = {
+            x: Math.max(-width * 0.44, Math.min(width * 0.44, spur.x + sign * range(9, 24))),
+            y: Math.max(12 - height, spur.y - (sign === side ? range(14, 32) : range(-7, 18)))
+        };
+        const stem = shoot(root, { x: spur.x + sign * range(0, 9), y: tip.y + 2 }, tip, 1.05, 0.19);
+        const lean = Math.atan2(tip.x - spur.x, spur.y - tip.y);
+        const count = pick([4, 5, 6]);
+        for (let i = 0; i < count; i++) {
+            leaf(stem((i + 0.3) / count), lean + (i % 2 ? 1 : -1) * range(0.54, 1.36));
+        }
+        leaf(stem(1), lean + range(-0.38, 0.38));
+    }
 }
 
 function bud(ctx, x, y, angle, size, pink) {
@@ -354,21 +363,16 @@ function thin({ species, width, height, pickSide = 0 }, { range }, spurs, ripe, 
         const x = spur.x + dx * h, y = spur.y + dy * h;
         const score = Math.abs(y + height * (pickSide ? 0.67 : 0.58)) +
             Math.abs(x - pickSide * width * 0.23) * 0.53 - h + range(0, 16);
-        // Corner trees have a bush in front of their outer arm. In the
-        // middle of the row keep the ends clear of neighbouring climbers.
-        const margin = pickSide ? (x * pickSide > width * 0.1 ? 52 : 75) : Math.min(height * 0.4, 73);
-        const shade = Math.max(0, y + margin, pickSide ? 0 : Math.abs(x) - width * 0.296);
-        const vigour = range(0.69, 1.31) / (1 + shade);
-        return { spur, x, y, angle, height: h, width: h * aspect, score, shade, vigour };
+        return { spur, x, y, angle, height: h, width: h * aspect, score, vigour: range(0.63, 1.37) };
     });
     const visible = candidates.filter(f => f.y >= 44 - height).sort((a, b) => a.score - b.score);
     const lead = visible.find(f => f.y < -70 && Math.abs(f.x) < width * 0.35) ?? visible[0];
     const fruit = [lead];
-    const target = Math.round(range(height < 171 ? 5 : 6, 9) + (species === 'plum' ? 2 : 0));
+    const target = Math.round(range(10, 15) + (species === 'plum' ? 2 : 0));
     while (fruit.length < target) {
         let next, best = 0;
         for (const f of candidates) {
-            if (f.height < length * scale * 0.67 || (f.shade && fruit.length >= 4)) continue;
+            if (f.height < length * scale * 0.67) continue;
             const clearance = Math.min(...fruit.map(p => Math.hypot(
                 (p.x - f.x) / (p.width + f.width), (p.y - f.y) / (p.height + f.height))));
             if (clearance > 0.525 && clearance * f.vigour > best) {
@@ -417,7 +421,9 @@ function ripen(ctx, t, f, images, stem) {
 
 export function orchard(plot, brush, art) {
     const { species, width, height } = plot;
-    const scale = Math.min(width / 186, height / 158);
+    // The blog shows a whole tree at a distance. Keep the trunk and wire
+    // spacing at full scale, with a finer canopy than the picking game.
+    const scale = 0.39 * Math.min(width / 186, height / 158);
     const spurs = framework(plot, brush);
     const bloom = art(species + '-flower');
     const images = { ripe: art(species), young: art('young-' + species), blush: art('blush-' + species) };
